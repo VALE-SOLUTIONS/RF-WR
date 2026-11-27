@@ -143,6 +143,3 @@ try {
 } finally {
   await command('Browser.close').catch(()=>chrome.kill());
 }
-
-
-

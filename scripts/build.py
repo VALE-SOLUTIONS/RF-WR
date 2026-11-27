@@ -21,6 +21,7 @@ html = html.replace('<script>', '<script>\n' + (root/'rwr-model.js').read_text(e
 html = html.replace('  open(settings.startup);\n</script>', '  open(settings.startup);\n' + (root/'rwr-ui.js').read_text(encoding='utf-8') + '\n</script>', 1)
 out.parent.mkdir(parents=True, exist_ok=True)
 html = html.replace('<html lang="en">', '<!-- RF-WR: GPL-3.0-only. Derived from FPV Scout; see NOTICE and LICENSE. -->\n<html lang="en">', 1)
+html = '\n'.join(line.rstrip() for line in html.splitlines()) + '\n'
 with out.open('w', encoding='utf-8', newline='\n') as stream:
     stream.write(html)
 print(f'{out} ({out.stat().st_size:,} bytes)')
