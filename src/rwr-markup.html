@@ -1,0 +1,34 @@
+<section class="rwr-lab" id="rwr-lab" aria-label="RWR cockpit simulator">
+  <div class="cockpit-top"><span class="eyebrow">01 / Flight display</span><div class="tools">
+    <button id="rwr-focus" aria-pressed="false">Focus off</button><button id="rwr-audio" aria-pressed="false">Audio off</button><button id="rwr-ack">Acknowledge</button>
+  </div></div>
+  <div class="hud-view" id="hud-view">
+    <canvas id="rwr-terrain" width="1280" height="720" aria-label="Illustrated simulated flight through a mountain valley"></canvas>
+    <span class="hud-tag">RF-WR / RF AWARENESS</span><span class="hud-tag right">SIMULATED FLIGHT + RF<br>DEVELOPMENT 0.1</span>
+    <svg class="hud-overlay" viewBox="0 0 1000 562.5" aria-label="Illustrative flight HUD: heading 280 degrees, ground speed 22 meters per second, altitude 48 meters">
+      <g class="routine">
+        <g class="lines"><path d="M320 55H680 M350 45V55 M400 40V55 M450 45V55 M500 40V55 M550 45V55 M600 40V55 M650 45V55 M495 64L500 56L505 64Z"/>
+          <path d="M96 153V304 M96 162H108 M96 194H108 M96 226H108 M96 258H108 M96 290H108 M904 153V304 M892 162H904 M892 194H904 M892 226H904 M892 258H904 M892 290H904"/>
+          <path d="M370 163H450 M550 163H630 M370 213H450 M550 213H630 M260 263H475 M525 263H740 M370 313H450 M550 313H630"/>
+          <path d="M370 363H450 M550 363H630" stroke-dasharray="7 5"/>
+        </g>
+        <g font-size="14" text-anchor="middle"><text x="400" y="33">270</text><text x="500" y="33">280</text><text x="600" y="33">290</text></g>
+        <g font-size="12"><text x="348" y="167">20</text><text x="638" y="167">20</text><text x="348" y="217">10</text><text x="638" y="217">10</text><text x="340" y="317">−10</text><text x="638" y="317">−10</text><text x="340" y="367">−20</text><text x="638" y="367">−20</text></g>
+        <g font-size="14"><text x="58" y="140">GS M/S</text><text x="866" y="140">ALT M</text><text x="112" y="168">30</text><text x="112" y="200">25</text><text x="112" y="264">15</text><text x="857" y="168">60</text><text x="857" y="200">50</text><text x="857" y="264">30</text></g>
+        <g font-size="23"><text x="60" y="236">22</text><text x="914" y="236">48</text></g>
+      </g>
+      <g class="lines"><circle cx="500" cy="263" r="9"/><path d="M477 263H491 M509 263H523 M500 245V254 M487 426L500 414L513 426 M492 423V436H508V423"/></g>
+      <g font-size="12" text-anchor="middle"><text x="500" y="454">HOME 280° / 1.2 KM</text><text id="focus-label" x="500" y="478">NAV</text></g>
+    </svg>
+    <div class="master" id="rwr-master" role="status" hidden></div>
+    <div class="scope-wrap"><svg id="rwr-scope" viewBox="0 0 240 240" role="group" aria-label="RF contact scope. Angle is frequency sector; radius is relative signal strength, not bearing or distance."></svg><p class="scope-caption">FREQUENCY SECTORS · NOT BEARINGS</p></div>
+    <div class="link-box"><div class="kv"><span>OWN CH</span><span id="hud-own">5769</span></div><div class="kv"><span>TRACKS</span><span id="hud-tracks">00</span></div><div class="kv"><span>SCANNER</span><span id="hud-feed">LIVE</span></div><div class="small">HOPPING: NOT IMPLEMENTED</div></div>
+    <div class="hud-bottom"><span>BATT 15.8V · GS 22 M/S</span><span id="hud-state">PASSIVE RF MONITOR</span><span>DEMO / NO HARDWARE</span></div>
+  </div>
+  <div class="legend"><span><b>△</b> Analog</span><span><b>□</b> Digital candidate</span><span><b>◇</b> Control candidate</span><span><b>○</b> Remote ID</span><span><b>?</b> Unknown</span><span>Amber: possible overlap · Dashed: own link</span></div>
+  <div class="below-grid">
+    <section class="panel" aria-label="RF contacts"><div class="section-heading"><h2>Contact tracks</h2><span id="rwr-count">ACQUIRING</span></div><div id="rwr-contacts" class="contact-list"></div><div id="rwr-detail" class="contact-detail">Select a contact on the scope or in the list.</div></section>
+    <section class="panel" aria-label="RF event log"><div class="section-heading"><h2>Event journal</h2><span>THIS SESSION</span></div><ol id="rwr-events" class="event-log"></ol></section>
+  </div>
+  <p class="lab-note">Illustrative RF levels and bandwidths. Classification is a hypothesis, not identity. A contact can combine multiple emitters. No radar detection, bearing, range, or live radio control.</p>
+</section>

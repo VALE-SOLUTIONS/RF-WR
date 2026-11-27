@@ -1,0 +1,1027 @@
+<!doctype html>
+<!-- RF-WR: GPL-3.0-only. Derived from FPV Scout; see NOTICE and LICENSE. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>RF-WR · RF Warning Receiver</title>
+  <style>
+    :root { color-scheme: dark; font: 16px/1.5 system-ui, sans-serif; color: #eef3fa; background: #0a0e14; --mint: #66e1c8; --muted: #a7b6c8; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { max-width: 1090px; margin: auto; padding: clamp(18px, 4.5vw, 52px) clamp(12px, 3.3vw, 36px); }
+    header { border-bottom: 1px solid #293748; padding-bottom: 19px; margin-bottom: 22px; }
+    h1 { font-size: clamp(32px, 5.4vw, 56px); letter-spacing: -.055em; line-height: 1.08; margin: 0 0 8px; }
+    p { margin: 0; }
+    .sub, .hint, small { color: var(--muted); }
+    .layout { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 17px; align-items: start; }
+    .panel { background: #111923; border: 1px solid #293748; border-radius: 14px; padding: clamp(13px, 2.5vw, 22px); }
+    .bench h2 { font-size: 20px; margin: 0 0 6px; }
+    button, select, input { font: inherit; }
+    button, select, input[type=number] { border: 1px solid #394b5f; border-radius: 8px; background: #192738; color: inherit; min-height: 38px; }
+    button { padding: 5px 10px; cursor: pointer; }
+    button:hover:enabled { filter: brightness(1.19); }
+    button:disabled { opacity: .55; cursor: default; }
+    button.primary { background: var(--mint); color: #082521; border-color: var(--mint); font-weight: 650; }
+    :focus-visible { outline: 2px solid var(--mint); outline-offset: 2px; }
+    [hidden] { display: none !important; }
+    .device-panel { padding: clamp(10px, 2vw, 20px); }
+    .frame { position: relative; margin: auto; width: min(100%, 350px); border: 7px solid #222c38; border-radius: 14px; box-shadow: 0 0 0 1px #3a4756; container-type: inline-size; background: #0a0e12; }
+    .frame[data-orientation=Landscape] { width: 100%; }
+    .led { position: absolute; z-index: 3; top: -5px; right: 13px; width: 8px; height: 3px; border-radius: 4px; background: #573235; }
+    .led[data-on=true] { background: #e7646c; box-shadow: 0 0 6px #ee646a80; }
+    .screen { aspect-ratio: 3 / 4; min-height: 0; overflow: hidden; color: #eaf1fc; font-size: clamp(12px, 4.4cqw, 16px); border-radius: 6px; display: flex; flex-direction: column; }
+    [data-orientation=Landscape] .screen { aspect-ratio: 4 / 3; font-size: clamp(12px, 3.4cqw, 16px); }
+    [data-wallpaper=true] { background: radial-gradient(ellipse at 15% 100%, #235366, transparent 62%), linear-gradient(132deg, #101925 35%, #213b4b 100%); }
+    .screen button, .screen select, .screen input { font-size: inherit; line-height: 1.16; min-height: 0; border-radius: 6px; }
+    .screen button { background: #172531; border-color: transparent; }
+    .screen button.primary { background: #46d3b9; color: #072523; }
+    .bar { padding: 2.4% 4.2%; display: flex; align-items: center; gap: 7px; min-height: 10%; flex-shrink: 0; }
+    .bar h2 { min-width: 0; margin: 0; font-size: 1.14em; line-height: 1.1; }
+    .bar .badge { margin-left: auto; color: var(--mint); font-size: .76em; white-space: nowrap; }
+    .content { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: .36em; padding: 0 4.2% 3%; overflow: auto; }
+    .stack { display: grid; gap: .35em; }
+    .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .35em; }
+    .pick, .row { width: 100%; text-align: left; padding: .38em .58em; }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: .45em; }
+    .row strong { font-weight: 550; }
+    .row span, .pick span { color: #a9bfd0; }
+    .pick span { display: block; font-size: .78em; margin-top: .16em; }
+    .menu-cards .pick { min-width: 0; }
+    .menu-cards .result[data-detected=true] { color: #71edb9; font-weight: 750; }
+    .menu-cards .metrics { color: #a9bfd0; }
+    [data-orientation=Landscape] .menu-cards .pick { display: grid; grid-template-columns: 1fr auto; column-gap: .5em; align-items: baseline; padding-block: .24em; }
+    [data-orientation=Landscape] .menu-cards .result { grid-row: 2; margin-top: 0; }
+    [data-orientation=Landscape] .menu-cards .metrics { grid-column: 2; grid-row: 1 / span 2; align-self: center; text-align: right; }
+    [data-orientation=Landscape] .screen[data-page=menu] .bar { padding-block: 1.2%; }
+    [data-orientation=Landscape] .screen[data-page=menu] .content { gap: .3em; padding-bottom: 3px; }
+    [data-orientation=Landscape] .screen[data-page=menu] .pair button { padding-block: .32em; }
+    .reading { font-size: .88em; color: #a9bfd0; }
+    .accent { color: var(--mint); }
+    .actions { display: flex; gap: .38em; margin-top: auto; }
+    .actions > * { flex: 1; padding: .55em .26em; }
+    .graph, .video { position: relative; padding: 0; overflow: hidden; width: 100%; display: block; }
+    .screen button.graph, .screen button.video { background: #070b0f; }
+    .graph { border: 1px solid #203340; height: 3.3em; flex-shrink: 0; }
+    .graph.large { min-height: 4.6em; flex: 1; }
+    canvas { width: 100%; height: 100%; display: block; }
+    .axis { display: flex; justify-content: space-between; font: .75em ui-monospace, monospace; color: #a9bfd0; }
+    .video { flex: 1; min-height: 3.4em; border: 0; }
+    .video canvas { object-fit: contain; }
+    .video .overlay { position: absolute; top: 5%; left: 3%; right: 3%; display: flex; justify-content: space-between; text-align: left; font: .75em ui-monospace, monospace; color: white; text-shadow: 0 1px 3px #000, 0 0 4px #000; pointer-events: none; }
+    .empty-video { position: absolute; inset: 0; display: grid; place-items: center; color: #a9bfd0; }
+    .full { flex: 1; min-height: 0; display: flex; }
+    .screen form { display: grid; gap: .45em; }
+    .screen input, .screen select { width: 100%; padding: .36em .42em; }
+    .screen dl { display: grid; grid-template-columns: 1fr auto; gap: .3em; margin: .35em 0; font-size: .88em; }
+    .screen dd { margin: 0; text-align: right; }
+    .sources { display: grid; gap: 9px; margin: 16px 0; }
+    .source { background: #0d151e; border: 1px solid #253445; border-radius: 8px; padding: 8px 10px; }
+    .source label { display: flex; gap: 7px; align-items: center; cursor: pointer; }
+    .source small { display: block; }
+    .source .analog-tuning { margin-top: 10px; gap: 8px; }
+    .analog-tuning label { display: grid; gap: 3px; font-size: 14px; }
+    .analog-tuning select { width: 100%; padding: 4px 6px; min-width: 0; }
+    input { accent-color: var(--mint); }
+    .source .quality { display: grid; grid-template-columns: 1fr auto; gap: 3px; margin-top: 10px; }
+    .quality input { width: 100%; grid-column: 1 / -1; margin: 0; }
+    #restart { width: 100%; }
+    .bench .hint { font-size: 14px; }
+    .device-note { text-align: center; font-size: 13px; color: var(--muted); margin-top: 11px; }
+    @media (max-width: 700px) { .layout { grid-template-columns: 1fr; } }
+    @media (prefers-reduced-motion: reduce) { .led { box-shadow: none !important; } }
+  
+:root { --hud:#a7fa70; --amber:#ffbf69; --muted:#91a1a7; --mint:#a7fa70; background:#0a0e10; color:#e3e9e7; }
+main { max-width:1540px; padding:28px 30px 42px; }
+header { display:flex; justify-content:space-between; align-items:end; gap:20px; border-color:#2b3635; }
+h1 { font-size:clamp(26px,3.3vw,44px); letter-spacing:-.04em; margin-top:6px; }
+.eyebrow { text-transform:uppercase; font:11px/1.5 ui-monospace,monospace; letter-spacing:.18em; color:var(--hud); }
+.prototype { border:1px solid #5d5034; border-radius:4px; color:var(--amber); padding:3px 7px; font:11px ui-monospace,monospace; white-space:nowrap; }
+.view-tabs { display:flex; gap:5px; margin:18px 0; }
+.view-tabs button[aria-pressed=true] { color:var(--hud); border-color:#627c47; background:#202b1c; }
+.layout { grid-template-columns:minmax(0,1fr) 290px; gap:18px; }
+.panel { border-radius:8px; background:#111719; border-color:#2b3635; }
+.bench { padding:18px; }
+.bench h2 { font-size:16px; }
+.bench .hint { font-size:12px; }
+.bench button,.bench select { font-size:12px; }
+.sources { gap:7px; margin:12px 0; }
+.source { padding:8px; background:#0c1214; border-color:#263335; }
+.source label { font-size:12px; }
+.source small { font-size:11px; }
+.source .analog-tuning { margin-top:6px; }
+.source .quality { margin-top:6px; }
+.source .quality input { height:14px; }
+button,select,input[type=number] { background:#192224; border-color:#3a4747; border-radius:4px; }
+.rwr-lab { min-width:0; }
+.cockpit-top { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px; }
+.cockpit-top .tools { display:flex; gap:5px; flex-wrap:wrap; justify-content:end; }
+.cockpit-top button { font-size:11px; min-height:30px; padding:4px 8px; }
+.hud-view { position:relative; aspect-ratio:16/10; overflow:hidden; border:1px solid #3b4c43; border-radius:7px; background:#121e21; color:var(--hud); }
+.hud-view > canvas,.hud-overlay { position:absolute; inset:0; width:100%; height:100%; }
+.hud-overlay { font-family:ui-monospace,monospace; pointer-events:none; filter:drop-shadow(0 1px 1px #000); }
+.hud-overlay text { fill:currentColor; stroke:none; }
+.hud-overlay .lines { fill:none; stroke:currentColor; stroke-width:1.3; }
+.hud-view.focus .routine { opacity:.13; }
+.hud-tag { position:absolute; top:3%; left:3%; font:11px ui-monospace,monospace; letter-spacing:.1em; text-shadow:0 1px 3px #000; }
+.hud-tag.right { left:auto; right:3%; text-align:right; color:#c7d6d1; font-size:10px; }
+.master { position:absolute; top:11%; left:50%; transform:translateX(-50%); font:700 clamp(9px,1.2vw,14px) ui-monospace,monospace; color:#ffcf86; border:1px solid currentColor; background:#241c0ce8; padding:5px 9px; text-align:center; }
+.master.acked { border-style:dashed; }
+.scope-wrap { position:absolute; left:2.5%; bottom:8%; width:25%; }
+#rwr-scope { width:100%; aspect-ratio:1; border:1px solid #a7fa7040; border-radius:50%; background:#08100ce8; }
+#rwr-scope [data-contact] { cursor:pointer; outline:none; }
+#rwr-scope [data-contact]:focus-visible .contact-ring { stroke:white; stroke-width:3; }
+.scope-caption { font:clamp(7px,.8vw,10px) ui-monospace,monospace; text-align:center; letter-spacing:.05em; margin-top:5px; color:#d1ebc5; }
+.link-box { position:absolute; right:3%; bottom:9%; width:22%; padding:9px 10px; background:#08100cdd; border:1px solid #8ebc6455; border-radius:4px; font:clamp(8px,1vw,12px)/1.9 ui-monospace,monospace; }
+.link-box .kv { display:flex; justify-content:space-between; gap:4px; }
+.link-box .small { color:#c0c8bf; font-size:.8em; }
+.hud-bottom { position:absolute; bottom:2.4%; left:3%; right:3%; display:flex; justify-content:space-between; gap:8px; font:clamp(8px,1vw,12px) ui-monospace,monospace; text-shadow:0 1px 3px #000; }
+.legend { display:flex; flex-wrap:wrap; gap:6px 14px; font:11px ui-monospace,monospace; color:#abbab1; margin:9px 0 16px; }
+.legend b { color:var(--hud); }
+.below-grid { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(220px,1fr); gap:14px; }
+.below-grid .panel { padding:14px; min-width:0; }
+.section-heading { display:flex; justify-content:space-between; gap:8px; align-items:center; margin-bottom:8px; }
+.section-heading h2 { font-size:14px; margin:0; }
+.section-heading span { font:10px ui-monospace,monospace; color:var(--muted); }
+.contact-list { display:grid; gap:5px; max-height:280px; overflow:auto; }
+.contact-row { display:flex; gap:5px; align-items:center; border:1px solid #2d3b35; background:#0d1413; padding:4px 6px; border-radius:4px; }
+.contact-row[data-selected=true] { border-color:var(--hud); }
+.contact-row[data-aged=true] { opacity:.55; }
+.contact-row > button { flex:1; min-width:0; border:0; background:none; display:grid; grid-template-columns:1fr auto; text-align:left; font-size:12px; padding:3px; gap:1px 6px; }
+.contact-row strong { color:var(--hud); font-weight:500; }
+.contact-row .caution-text { color:var(--amber); }
+.contact-row small { font-size:10px; }
+.contact-row label { display:flex; gap:3px; align-items:center; font-size:10px; color:var(--muted); }
+.contact-detail { border-top:1px solid #2b3635; padding-top:9px; margin-top:10px; color:#c8d4cb; font:11px/1.6 ui-monospace,monospace; min-height:62px; }
+.event-log { display:grid; gap:7px; max-height:285px; overflow:auto; list-style:none; margin:0; padding:0; font:10px/1.5 ui-monospace,monospace; }
+.event-log li { display:grid; grid-template-columns:42px 1fr; gap:8px; }
+.event-log time { color:#7a8d84; }
+.event-log [data-caution=true] { color:var(--amber); }
+.empty { padding:12px 0; color:var(--muted); font-size:12px; }
+.bench-section { border-top:1px solid #2b3635; margin-top:15px; padding-top:13px; }
+.bench-section h3 { margin:0 0 8px; font-size:12px; color:#c4d1c7; }
+.scenario-buttons { display:grid; grid-template-columns:1fr 1fr; gap:5px; }
+.scenario-buttons button { min-height:32px; font-size:11px; }
+.field { display:grid; gap:4px; margin:10px 0; color:#b9c8bf; font-size:11px; }
+.field select { width:100%; padding:4px; }
+.field input { width:100%; }
+.source .field { display:grid; grid-template-columns:1fr auto; }
+.source .field input { grid-column:1 / -1; grid-row:2; margin:0; }
+.source .field output { grid-column:2; grid-row:1; }
+#rwr-scenarios .bench-section { margin-top:0; padding-top:9px; }
+.status-line { font:10px/1.7 ui-monospace,monospace; color:#9bb497; margin-top:9px; }
+.lab-note { margin-top:13px; font-size:11px; color:#84968a; }
+.key-hint { color:#819185; font:10px ui-monospace,monospace; }
+@media (min-width:1100px) { .hud-view { aspect-ratio:16/9; } }
+@media (max-width:900px) { main { padding:20px 14px; } .layout { grid-template-columns:1fr; } .bench { display:block; } .sources { grid-template-columns:1fr 1fr; } .hud-tag { font-size:9px; } }
+@media (max-width:540px) { header { align-items:start; flex-direction:column; gap:9px; } .below-grid { grid-template-columns:1fr; } .hud-view { aspect-ratio:4/3; } .scope-wrap { width:29%; } .link-box { width:28%; padding:5px; } .cockpit-top { align-items:start; } .cockpit-top .eyebrow { font-size:9px; } .hud-tag.right { font-size:7px; } .sources { grid-template-columns:1fr; } }
+
+</style>
+</head>
+<body>
+<main>
+  <header><div><p class="eyebrow">RF-WR / RF Warning Receiver</p><h1>RF awareness. In your flight view.</h1><p class="sub">Hornet-inspired HUD · passive contact tracking · offline design lab</p></div><span class="prototype">DEVELOPMENT / SIMULATED</span></header>
+  <nav class="view-tabs" aria-label="Simulator views"><button data-lab-view="rwr" aria-pressed="true">RWR cockpit</button><button data-lab-view="original" aria-pressed="false">Original Scout simulator</button></nav>
+  <div class="layout">
+    <section class="rwr-lab" id="rwr-lab" aria-label="RWR cockpit simulator">
+  <div class="cockpit-top"><span class="eyebrow">01 / Flight display</span><div class="tools">
+    <button id="rwr-focus" aria-pressed="false">Focus off</button><button id="rwr-audio" aria-pressed="false">Audio off</button><button id="rwr-ack">Acknowledge</button>
+  </div></div>
+  <div class="hud-view" id="hud-view">
+    <canvas id="rwr-terrain" width="1280" height="720" aria-label="Illustrated simulated flight through a mountain valley"></canvas>
+    <span class="hud-tag">RF-WR / RF AWARENESS</span><span class="hud-tag right">SIMULATED FLIGHT + RF<br>DEVELOPMENT 0.1</span>
+    <svg class="hud-overlay" viewBox="0 0 1000 562.5" aria-label="Illustrative flight HUD: heading 280 degrees, ground speed 22 meters per second, altitude 48 meters">
+      <g class="routine">
+        <g class="lines"><path d="M320 55H680 M350 45V55 M400 40V55 M450 45V55 M500 40V55 M550 45V55 M600 40V55 M650 45V55 M495 64L500 56L505 64Z"/>
+          <path d="M96 153V304 M96 162H108 M96 194H108 M96 226H108 M96 258H108 M96 290H108 M904 153V304 M892 162H904 M892 194H904 M892 226H904 M892 258H904 M892 290H904"/>
+          <path d="M370 163H450 M550 163H630 M370 213H450 M550 213H630 M260 263H475 M525 263H740 M370 313H450 M550 313H630"/>
+          <path d="M370 363H450 M550 363H630" stroke-dasharray="7 5"/>
+        </g>
+        <g font-size="14" text-anchor="middle"><text x="400" y="33">270</text><text x="500" y="33">280</text><text x="600" y="33">290</text></g>
+        <g font-size="12"><text x="348" y="167">20</text><text x="638" y="167">20</text><text x="348" y="217">10</text><text x="638" y="217">10</text><text x="340" y="317">−10</text><text x="638" y="317">−10</text><text x="340" y="367">−20</text><text x="638" y="367">−20</text></g>
+        <g font-size="14"><text x="58" y="140">GS M/S</text><text x="866" y="140">ALT M</text><text x="112" y="168">30</text><text x="112" y="200">25</text><text x="112" y="264">15</text><text x="857" y="168">60</text><text x="857" y="200">50</text><text x="857" y="264">30</text></g>
+        <g font-size="23"><text x="60" y="236">22</text><text x="914" y="236">48</text></g>
+      </g>
+      <g class="lines"><circle cx="500" cy="263" r="9"/><path d="M477 263H491 M509 263H523 M500 245V254 M487 426L500 414L513 426 M492 423V436H508V423"/></g>
+      <g font-size="12" text-anchor="middle"><text x="500" y="454">HOME 280° / 1.2 KM</text><text id="focus-label" x="500" y="478">NAV</text></g>
+    </svg>
+    <div class="master" id="rwr-master" role="status" hidden></div>
+    <div class="scope-wrap"><svg id="rwr-scope" viewBox="0 0 240 240" role="group" aria-label="RF contact scope. Angle is frequency sector; radius is relative signal strength, not bearing or distance."></svg><p class="scope-caption">FREQUENCY SECTORS · NOT BEARINGS</p></div>
+    <div class="link-box"><div class="kv"><span>OWN CH</span><span id="hud-own">5769</span></div><div class="kv"><span>TRACKS</span><span id="hud-tracks">00</span></div><div class="kv"><span>SCANNER</span><span id="hud-feed">LIVE</span></div><div class="small">HOPPING: NOT IMPLEMENTED</div></div>
+    <div class="hud-bottom"><span>BATT 15.8V · GS 22 M/S</span><span id="hud-state">PASSIVE RF MONITOR</span><span>DEMO / NO HARDWARE</span></div>
+  </div>
+  <div class="legend"><span><b>△</b> Analog</span><span><b>□</b> Digital candidate</span><span><b>◇</b> Control candidate</span><span><b>○</b> Remote ID</span><span><b>?</b> Unknown</span><span>Amber: possible overlap · Dashed: own link</span></div>
+  <div class="below-grid">
+    <section class="panel" aria-label="RF contacts"><div class="section-heading"><h2>Contact tracks</h2><span id="rwr-count">ACQUIRING</span></div><div id="rwr-contacts" class="contact-list"></div><div id="rwr-detail" class="contact-detail">Select a contact on the scope or in the list.</div></section>
+    <section class="panel" aria-label="RF event log"><div class="section-heading"><h2>Event journal</h2><span>THIS SESSION</span></div><ol id="rwr-events" class="event-log"></ol></section>
+  </div>
+  <p class="lab-note">Illustrative RF levels and bandwidths. Classification is a hypothesis, not identity. A contact can combine multiple emitters. No radar detection, bearing, range, or live radio control.</p>
+</section>
+
+<section class="panel device-panel" id="original-device" hidden aria-label="Simulated CYD">
+      <div class="frame" id="frame">
+        <span class="led" id="led" aria-hidden="true"></span>
+        <div class="screen" id="screen"></div>
+      </div>
+      <p class="device-note">RockBase NM-CYD-C5 · <span id="orientation-note"></span></p>
+    </section>
+    <aside class="panel bench" aria-labelledby="sources-title">
+      <h2 id="sources-title">Bench signals</h2>
+      <p class="hint">These controls generate demo observations. Contact confirmation takes two simulated scan passes.</p>
+      <div id="rwr-scenarios"></div><div class="sources" id="sources"></div>
+      <div id="rwr-controls"></div><button id="restart" type="button">Restart simulated CYD</button>
+      <p class="device-note">Signal levels and timing are illustrative.</p>
+    </aside>
+  </div>
+</main>
+<script>
+/* Simulation model: frequencies and widths are illustrative, not emitter identification. */
+class RwrModel {
+  constructor() {
+    this.tracks = new Map();
+    this.own = new Set(['analog:r4']);
+    this.selected = null;
+    this.center = 5769;
+    this.width = 20;
+    this.lastFeed = null;
+    this.startedAt = null;
+    this.events = [];
+    this.alertKey = '';
+    this.ackKey = '';
+    this.serial = 0;
+  }
+  event(message, now, caution = false) {
+    this.events.unshift({ message, now, caution, serial: ++this.serial });
+    this.events.length = Math.min(this.events.length, 24);
+  }
+  ingest(samples, now) {
+    this.lastFeed = now;
+    for (const sample of samples) {
+      let track = this.tracks.get(sample.id);
+      // Require two observations within one scan cycle before announcing a contact.
+      if (!track || now - track.last > 3000) {
+        track = { ...sample, first: now, last: now, hits: 1, confirmed: false, lost: false };
+        this.tracks.set(sample.id, track);
+      } else {
+        Object.assign(track, sample, { last: now, hits: track.hits + 1, lost: false });
+        if (!track.confirmed && track.hits >= 2) {
+          track.confirmed = true;
+          this.event('NEW ' + track.label + ' · ' + track.mhz + ' MHz', now);
+        }
+      }
+    }
+  }
+  stale(now) { return this.lastFeed === null ? this.startedAt !== null && now - this.startedAt > 2500 : now - this.lastFeed > 2500; }
+  contacts(now) {
+    return [...this.tracks.values()].filter(t => t.confirmed && now - t.last <= 12000)
+      .sort((a, b) => Number(this.overlap(b, now)) - Number(this.overlap(a, now)) || b.dbm - a.dbm || a.id.localeCompare(b.id));
+  }
+  overlap(t, now) {
+    return !this.stale(now) && now - t.last <= 3000 && !this.own.has(t.id)
+      && Math.abs(t.mhz - this.center) < (t.width + this.width) / 2;
+  }
+  tick(now) {
+    if (this.startedAt === null) this.startedAt = now;
+    for (const [id, t] of this.tracks) {
+      if (now - t.last > 12000) { this.tracks.delete(id); continue; }
+      if (t.confirmed && !t.lost && now - t.last > 3000) {
+        t.lost = true;
+        this.event('AGED ' + t.label + ' · ' + t.mhz + ' MHz', now);
+      }
+    }
+    const hazards = this.contacts(now).filter(t => this.overlap(t, now));
+    const key = this.stale(now) ? 'stale' : hazards.map(t => t.id).sort().join('|');
+    if (key !== this.alertKey) {
+      this.ackKey = '';
+      this.alertKey = key;
+      if (key) this.event(key === 'stale' ? 'SCANNER DATA STALE' : 'POSSIBLE CHANNEL OVERLAP', now, true);
+    }
+    if (this.selected && !this.tracks.has(this.selected)) this.selected = null;
+    return { stale: this.stale(now), hazards, caution: Boolean(key), acknowledged: Boolean(key) && this.ackKey === key };
+  }
+  acknowledge() { this.ackKey = this.alertKey; }
+}
+if (typeof module !== 'undefined') module.exports = RwrModel;
+
+</script>
+<script>
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const screen = $("screen");
+  const bands = {
+    R: [5658, 5695, 5732, 5769, 5806, 5843, 5880, 5917],
+    A: [5865, 5845, 5825, 5805, 5785, 5765, 5745, 5725],
+    B: [5733, 5752, 5771, 5790, 5809, 5828, 5847, 5866],
+    E: [5705, 5685, 5665, 5645, 5885, 5905, 5925, 5945],
+    F: [5740, 5760, 5780, 5800, 5820, 5840, 5860, 5880],
+    L: [5362, 5399, 5436, 5473, 5510, 5547, 5584, 5621]
+  };
+  const presets = Object.entries(bands).flatMap(([band, values]) =>
+    values.map((mhz, index) => ({ band, mhz, channel: band + (index + 1) }))
+  );
+  const examples = {
+    ...Object.fromEntries(presets.map(preset => [preset.channel.toLowerCase(), {
+      ...preset, kind: "analog", label: "Analog Video", level: 44, unit: "dB rel.", dbm: -52, standard: "PAL"
+    }])),
+    digital: { kind: "digital", label: "Digital Video", mhz: 5843, level: 28, unit: "dB rel.", dbm: -58, quality: 82 },
+    control: { kind: "control", label: "Control Links", mhz: 2446, level: -53, unit: "dBFS", dbm: -56, quality: 88 },
+    rid: { kind: "rid", label: "Remote ID", level: -61, unit: "dBm", dbm: -61, quality: 92 }
+  };
+  const titles = { menu: "FPV Scout", scan: "Video Link Scanner", spectrum: "Spectrum", settings: "Settings", control: "Control Link Scanner", rid: "RemoteID Check", log: "Signal Log", bench: "Composite Bench", calibration: "Signal Calibration", analog: "Analog Video", digital: "Digital Video" };
+  const startPages = { menu: "Main Menu", scan: "Video Scan", control: "Control Links", rid: "Remote ID", spectrum: "Spectrum", log: "Signal Log", settings: "Settings" };
+  const tools = { analog: "Analog Video", digital: "Digital Video", control: "Control Links", rid: "Remote ID" };
+  const phases = ["analog", "digital", "control", "rid"];
+  const patterns = ["Black", "Bars", "Ramp", "Checkerboard", "Moving bar"];
+  const key = "rf-wr-simulator-0.1";
+  function load() {
+    try { return JSON.parse(localStorage.getItem(key)) || {}; }
+    catch { return {}; }
+  }
+  const saved = load();
+  const settings = {
+    orientation: saved.orientation === "Landscape" ? "Landscape" : "Portrait",
+    startup: Object.hasOwn(startPages, saved.startup) ? saved.startup : "menu",
+    rescan: saved.rescan !== false,
+    wallpaper: ["Main", "All", "Off"].includes(saved.wallpaper) ? saved.wallpaper : "Off"
+  };
+  const references = Object.fromEntries(phases
+    .filter(kind => Object.hasOwn(examples, saved.references?.[kind]) && examples[saved.references[kind]].kind === kind)
+    .map(kind => [kind, saved.references[kind]]));
+  const log = Array.isArray(saved.log) ? saved.log.filter(entry => entry && Object.hasOwn(examples, entry.id)
+    && [entry.first, entry.last, entry.lost].every(Number.isFinite)).slice(0, 32) : [];
+  function persist() {
+    try { localStorage.setItem(key, JSON.stringify({ ...settings, references, log })); }
+    catch { /* The session remains usable when storage is blocked. */ }
+  }
+  const state = {
+    page: settings.startup, phase: 0, mode: "auto", tune: presets[0], status: "Scanning",
+    lock: null, skip: null, deadline: 0, lostAt: 0, lowAt: 0, recheckAt: 0, lastCheck: 0,
+    waterfall: false, fullscreen: false, editor: "", graph24: false, hold: false,
+    calibration: null, logItem: null, notice: "", pattern: 0, format: "NTSC", ledUntil: 0,
+    seen: {}, analogId: "r4", analogQuality: 96, on: { analog: true, digital: false, control: false, rid: false }
+  };
+  const activeId = kind => state.on[kind] ? (kind === "analog" ? state.analogId : kind) : null;
+  const isActive = id => Boolean(id && activeId(examples[id].kind) === id);
+  const quality = id => examples[id].kind === "analog" ? state.analogQuality : examples[id].quality;
+  const strength = id => examples[id].level + " " + examples[id].unit;
+  const caption = id => examples[id].channel ? examples[id].channel + " · " + examples[id].mhz + " MHz"
+    : id === "rid" ? "Bluetooth · SIM-DEMO-01" : examples[id].mhz + " MHz";
+  const button = (label, action, extra = "") => `<button type="button" data-action="${action}" ${extra}>${label}</button>`;
+  const row = (label, value, action) => button(`<strong>${label}</strong><span>${value}</span>`, action, 'class="row"');
+  const graph = (mode, large = false, action = "") => {
+    const classes = "graph" + (large ? " large" : "");
+    const canvas = `<canvas aria-hidden="true" width="256" height="84" data-graph="${mode}"></canvas>`;
+    return action ? button(canvas, action, `class="${classes}" aria-label="Switch to ${mode === "waterfall" ? "sweep" : "waterfall"}"`)
+      : `<div class="${classes}" role="img" aria-label="${mode === "waterfall" ? "Waterfall" : "Spectrum sweep"}">${canvas}</div>`;
+  };
+  const axes = (lo, mid, hi) => `<div class="axis"><span>${lo}</span><span>${mid}</span><span>${hi}</span></div>`;
+  const bandAxis = is24 => is24 ? axes("2.400", "2.445 GHz", "2.490") : axes("5.362", "5.8 GHz", "5.945");
+  function observe(id) {
+    state.seen[examples[id].kind] = id;
+    const now = Date.now();
+    const entry = log.find(item => item.id === id);
+    if (entry) Object.assign(entry, { last: now, lost: 0 });
+    else log.unshift({ id, first: now, last: now, lost: 0 });
+    if (log.length > 32) log.pop();
+    persist();
+  }
+  function startScan(skip = null) {
+    Object.assign(state, {
+      mode: "auto", lock: null, skip, tune: presets[0], status: "Scanning",
+      deadline: performance.now() + 740, lostAt: 0, lowAt: 0, recheckAt: 0, lastCheck: 0
+    });
+  }
+  function open(page, kind = "") {
+    Object.assign(state, { page, fullscreen: false, editor: "", notice: "", logItem: null, hold: false });
+    if (page === "scan") {
+      startScan();
+      if (kind === "digital" && state.on.digital) {
+        Object.assign(state, { mode: "manual", tune: { mhz: examples.digital.mhz, channel: "R6" }, status: "Digital signal" });
+        observe("digital");
+      }
+    }
+    if (page === "menu") state.phase = 0;
+    render();
+  }
+  function tune(channel) {
+    const id = activeId("analog");
+    const live = id && examples[id].mhz === channel.mhz;
+    state.tune = channel;
+    state.lock = live ? id : null;
+    state.status = live ? "Locked" : state.on.digital && channel.mhz === examples.digital.mhz ? "Digital signal" : "Waiting for sync";
+    if (live) observe(id);
+    else if (state.status === "Digital signal") observe("digital");
+  }
+  function menuReadings(kind) {
+    const id = state.seen[kind];
+    if (!isActive(id)) return { detected: false, result: "Listening…", metrics: "RSSI — dBm · LQ —" };
+    const prompt = { digital: "Digital signal", control: "Likely ELRS" }[kind];
+    return {
+      detected: true,
+      result: prompt ? prompt + " · " + caption(id) : caption(id),
+      metrics: `RSSI ${examples[id].dbm} dBm · LQ ${quality(id)}%`
+    };
+  }
+  function updateMenuReadings() {
+    for (const card of screen.querySelectorAll("[data-menu-card]")) {
+      const reading = menuReadings(card.dataset.menuCard);
+      const result = card.querySelector(".result");
+      result.textContent = reading.result;
+      result.dataset.detected = reading.detected;
+      card.querySelector(".metrics").textContent = reading.metrics;
+    }
+  }
+  function menu() {
+    const cards = phases.map(kind => {
+      return button(`${tools[kind]}<span class="result"></span><span class="metrics"></span>`,
+        "view-" + kind, `class="pick" data-menu-card="${kind}"`);
+    });
+    return `<p class="reading" id="menu-phase">Checking ${tools[phases[state.phase]].toLowerCase()}…</p><div class="stack menu-cards">${cards.join("")}</div>
+      <div class="pair">${button("Spectrum", "open-spectrum")}${button("Settings", "open-settings")}
+      ${button("Signal Log", "open-log")}${button("Composite", "open-bench")}</div>`;
+  }
+  function video() {
+    const id = state.lock;
+    const signal = examples[id];
+    const picture = `<canvas width="320" height="184" data-picture="analog" ${id ? "" : "hidden"}></canvas>`;
+    const overlay = signal ? `<span class="overlay"><span>${signal.channel} · ${signal.mhz} MHz<br>${signal.standard}</span><span>RSSI ${signal.level} dB<br>LQ ${isActive(id) ? quality(id) : 0}%</span></span>` : "";
+    const waiting = state.status === "Digital signal" ? "Wideband activity · video unavailable" : "Waiting for analog video";
+    return button(picture + overlay + (id ? "" : `<span class="empty-video">${waiting}</span>`), "fullscreen",
+      `class="video" aria-label="${state.fullscreen ? "Exit" : "Open"} fullscreen video" ${id ? "" : "disabled"}`);
+  }
+  function scanner() {
+    if (state.editor) {
+      const options = presets.map(p => `<option value="${p.channel}" ${p.channel === state.tune.channel ? "selected" : ""}>${p.channel} · ${p.mhz} MHz</option>`).join("");
+      const field = state.editor === "preset" ? `<label>Band and channel<select id="preset">${options}</select></label>`
+        : `<label>Frequency (MHz)<input id="frequency" type="number" min="5362" max="5945" step="1" required value="${state.tune.mhz}"></label>`;
+      return `<form id="tune">${field}<div class="pair">${button(state.editor === "preset" ? "Direct frequency" : "Band / channel", "switch-editor")}
+        <button type="submit" class="primary">Tune</button></div></form>`;
+    }
+    const action = state.mode === "manual" ? button("Channel", "edit-channel")
+      : state.lock ? button("Continue", "continue") : button("Rescan", "rescan");
+    return graph(state.waterfall ? "waterfall" : "sweep", false, "switch-graph") + bandAxis(false)
+      + `<p class="reading channel-readout">${state.tune.channel} · ${state.tune.mhz} MHz</p>` + video()
+      + `<div class="actions">${button(state.mode === "auto" ? "Manual" : "Autoscan", "mode", 'class="primary"')}${action}</div>`;
+  }
+  function config() {
+    return row("Auto rescan", settings.rescan ? "On" : "Off", "auto-rescan")
+      + row("Orientation", settings.orientation, "orientation") + button("Signal Calibration", "open-calibration")
+      + row("Wallpaper", settings.wallpaper, "wallpaper") + button("Test LED", "test-led")
+      + row("Start page", startPages[settings.startup], "startup")
+      + (state.notice ? `<p class="reading" role="status">${state.notice}</p>` : "");
+  }
+  function calibration() {
+    const cal = state.calibration;
+    if (!cal) return phases.map(kind => button(tools[kind], "cal-" + kind)).join("");
+    const rid = cal.kind === "rid";
+    const reference = references[cal.kind];
+    const result = cal.result ? `<p class="accent">Review reference</p><p>${caption(cal.result)}</p>
+      <p class="reading">${cal.kind === "analog" ? `${examples[cal.result].standard} · LQ ${quality(cal.result)}% · Picture 98%` : strength(cal.result)}</p>` : "";
+    const steps = {
+      setup: [rid ? "Turn on the demo beacon and listen for Bluetooth." : "Switch off the selected demo source before measuring the quiet band.", rid ? "Listen" : "Measure baseline"],
+      ready: ["Quiet floor −32 dB rel. Turn on a demo source and check it.", "Check signal"],
+      listening: [state.on.rid ? "Bluetooth observed · SIM-DEMO-01" : "Listening for the simulated beacon…", "Use results"],
+      review: ["", "Save reference"],
+      saved: ["Reference saved", "Run again"]
+    };
+    const [message, label] = steps[cal.stage];
+    return (result || "") + (message ? `<p class="reading">${message}</p>` : "") +
+      (reference ? `<p class="reading">Saved reference · ${caption(reference)}</p>` : "") +
+      (state.notice ? `<p class="reading" role="status">${state.notice}</p>` : "") +
+      `<div class="actions">${button(label, "cal-next", 'class="primary"')}</div>`;
+  }
+  const time = moment => moment ? new Date(moment).toLocaleTimeString() : "—";
+  function signalLog() {
+    const entry = log.find(item => item.id === state.logItem);
+    if (entry) {
+      const id = entry.id;
+      const sample = examples[id];
+      return `<p class="accent">${sample.label}</p><dl>
+        <dt>Frequency / band</dt><dd>${sample.mhz ? caption(id) : "2.4 GHz BLE"}</dd>
+        <dt>RSSI</dt><dd>${strength(id)}</dd><dt>First seen</dt><dd>${time(entry.first)}</dd>
+        <dt>Last seen</dt><dd>${time(entry.last)}</dd><dt>Lost</dt><dd>${time(entry.lost)}</dd></dl>`;
+    }
+    const rows = log.map(item => button(`<strong>${examples[item.id].label}</strong><span>${caption(item.id)}</span>`, "log-" + item.id, 'class="pick"')).join("");
+    const disabled = log.length ? "" : "disabled";
+    return (rows || '<p class="reading">No detections yet.</p>') + (state.notice ? `<p class="reading" role="status">${state.notice}</p>` : "") +
+      `<div class="actions">${button("Save CSV", "save-log", disabled)}${button("Clear", "clear-log", disabled)}</div>`;
+  }
+  function render() {
+    const page = state.page;
+    const current = document.activeElement;
+    const focused = screen.contains(current) ? { action: current.dataset.action, id: current.id } : null;
+    $("frame").dataset.orientation = settings.orientation;
+    $("orientation-note").textContent = settings.orientation;
+    screen.dataset.page = page;
+    screen.dataset.wallpaper = settings.wallpaper === "All" || (settings.wallpaper === "Main" && page === "menu");
+    if (page === "scan" && state.fullscreen && state.lock) {
+      screen.innerHTML = `<div class="full">${video()}</div>`;
+    } else {
+      const title = page === "calibration" && state.calibration ? tools[state.calibration.kind] : titles[page];
+      const badge = page === "scan" && !state.editor ? `<span class="badge">${state.status}</span>` : "";
+      const header = `<div class="bar">${page === "menu" ? "" : button("Back", "back")}<h2>${title}</h2>${badge}</div>`;
+      const pages = {
+        menu, scan: scanner, settings: config, calibration, log: signalLog,
+        spectrum: () => graph("sweep", true) + graph("waterfall", true) + bandAxis(state.graph24)
+          + `<div class="actions">${button(state.hold ? "Resume" : "Hold", "hold")}${button(state.graph24 ? "5.8 GHz" : "2.4 GHz", "spectrum-band")}</div>`,
+        control: () => `<p>${state.on.control ? "Likely ELRS" : "ExpressLRS 2.4 GHz · Listening"}</p>
+          <p class="reading">${state.on.control ? "84% · RSSI −53 dBFS · LQ 88%" : "No matching waveform"}</p>`
+          + graph("waterfall", true) + bandAxis(true) + "<p>DJI OcuSync · Listening</p>",
+        rid: () => state.on.rid ? `<p class="accent">SIM-DEMO-01</p><p class="reading">Bluetooth · −61 dBm</p><p class="reading">Listening on Wi-Fi and Bluetooth</p>`
+          : '<p class="reading">Listening for Remote ID over Wi-Fi and Bluetooth…</p>',
+        bench: () => `<p class="reading">${state.format} · ${patterns[state.pattern]}</p>
+          <div class="video"><canvas width="320" height="184" data-picture="bench" aria-label="Composite test pattern"></canvas></div>
+          <div class="actions">${button(state.format, "format")}${button("Next pattern", "pattern")}</div>`
+      };
+      screen.innerHTML = header + `<div class="content">${pages[page]()}</div>`;
+    }
+    if (focused?.action) screen.querySelector(`[data-action="${focused.action}"]`)?.focus({ preventScroll: true });
+    else if (focused?.id) $(focused.id)?.focus({ preventScroll: true });
+    if (page === "menu") updateMenuReadings();
+    paint();
+  }
+  function frequencyX(mhz, is24) {
+    if (is24) return (mhz - 2400) / 90;
+    return mhz <= 5800 ? (mhz - 5362) / 876 : .5 + (mhz - 5800) / 290;
+  }
+  let frame = 0;
+  function paint() {
+    const is24 = state.page === "control" || (state.page === "spectrum" && state.graph24);
+    const signals = (is24 ? ["control", "rid"] : ["analog", "digital"]).map(activeId).filter(Boolean);
+    if (!state.hold) frame++;
+    for (const canvas of screen.querySelectorAll("[data-graph]")) {
+      const c = canvas.getContext("2d"), w = canvas.width, h = canvas.height;
+      const waterfall = canvas.dataset.graph === "waterfall";
+      if (waterfall) c.drawImage(canvas, 0, 2);
+      else {
+        c.fillStyle = "#0a1119"; c.fillRect(0, 0, w, h);
+        c.strokeStyle = "#1c3441"; c.beginPath();
+        for (let x = 0; x < w; x += w / 8) { c.moveTo(x, 0); c.lineTo(x, h); }
+        for (let y = 0; y < h; y += h / 4) { c.moveTo(0, y); c.lineTo(w, y); }
+        c.stroke(); c.beginPath(); c.strokeStyle = "#66e1c8";
+      }
+      for (let x = 0; x < w; x++) {
+        let power = .13 + .034 * (Math.sin(x * 4.89 + frame * .62) + Math.cos(x * .37));
+        for (const id of signals) {
+          const center = frequencyX(examples[id].mhz || 2478, is24);
+          const spread = is24 || id === "digital" ? .052 : .023;
+          power += .61 * Math.exp(-((x / w - center) ** 2) / (spread ** 2));
+        }
+        if (waterfall) {
+          c.fillStyle = `hsl(${215 - 140 * Math.min(power, 1)}, 65%, ${18 + 49 * Math.min(power, 1)}%)`;
+          c.fillRect(x, 0, 1, 2);
+        } else c.lineTo(x, h - power * (h - 8));
+      }
+      if (!waterfall) c.stroke();
+      if (state.page === "scan" && !waterfall) {
+        c.fillStyle = "#ffcd85"; c.fillRect(frequencyX(state.tune.mhz, false) * (w - 1), 0, 1, h);
+      }
+    }
+    const image = screen.querySelector("[data-picture]:not([hidden])");
+    if (!image) return;
+    const c = image.getContext("2d"), w = image.width, h = image.height;
+    if (image.dataset.picture === "bench" && state.pattern !== 1) {
+      c.fillStyle = "#050505"; c.fillRect(0, 0, w, h);
+      if (state.pattern === 2) {
+        const ramp = c.createLinearGradient(0, 0, w, 0);
+        ramp.addColorStop(0, "#000"); ramp.addColorStop(1, "#eee");
+        c.fillStyle = ramp; c.fillRect(0, 0, w, h);
+      } else if (state.pattern === 3) {
+        c.fillStyle = "#ddd";
+        for (let x = 0; x < 8; x++) for (let y = x % 2; y < 6; y += 2) c.fillRect(x * w / 8, y * h / 6, w / 8, h / 6);
+      } else if (state.pattern === 4) {
+        c.fillStyle = "#ddd"; c.fillRect((frame * 6) % (w - 36), 0, 36, h);
+      }
+      return;
+    }
+    const shades = ["#ebebeb", "#c8c8c8", "#a7a7a7", "#838383", "#626262", "#414141", "#252525", "#131313"];
+    shades.forEach((shade, i) => { c.fillStyle = shade; c.fillRect(i * w / shades.length, 0, w / shades.length, h); });
+    if (image.dataset.picture === "analog") {
+      c.fillStyle = "#111d"; c.fillRect(w * .2, h * .39, w * .6, h * .23);
+      c.font = "bold 19px system-ui"; c.fillStyle = "#fff"; c.textAlign = "center";
+      c.fillText("FPV SCOUT · DEMO", w / 2, h * .54);
+    }
+  }
+  function updateScan(now) {
+    if (state.mode === "manual") return;
+    const before = state.status + state.tune.channel;
+    if (state.status === "Scanning" && now >= state.deadline) {
+      state.status = "Comparing";
+      state.deadline = now + 390;
+    } else if (state.status === "Comparing" && now >= state.deadline) {
+      const id = activeId("analog");
+      if (id && id !== state.skip) tune(examples[id]);
+      else if (state.on.digital) tune({ channel: "R6", mhz: 5843 });
+      else startScan(state.skip);
+    } else if (state.status === "Scanning") {
+      const index = Math.floor((now - (state.deadline - 740)) * presets.length / 740);
+      state.tune = presets[Math.min(presets.length - 1, Math.max(0, index))];
+    } else if (state.lock) {
+      if (isActive(state.lock)) {
+        state.lostAt = 0;
+        if (state.status === "Sync lost") state.status = "Locked";
+        if (quality(state.lock) > 81) state.lowAt = 0;
+        else if (!state.lowAt) state.lowAt = now;
+        else if (settings.rescan && !state.recheckAt && now >= state.lastCheck && now - state.lowAt >= 600) {
+          state.status = "Rechecking";
+          state.recheckAt = now + 750;
+        }
+      } else {
+        if (!state.lostAt) state.lostAt = now;
+        state.status = "Sync lost";
+        if (settings.rescan && now - state.lostAt >= 5000) startScan();
+      }
+      if (state.recheckAt && now >= state.recheckAt && state.lock) {
+        const current = state.lock;
+        const alternative = activeId("analog");
+        if (alternative && alternative !== current) tune(examples[alternative]);
+        else state.status = isActive(current) ? "Locked" : "Sync lost";
+        state.recheckAt = 0;
+        state.lastCheck = now + 10000;
+      }
+    } else if (state.status === "Digital signal" && !state.on.digital) startScan();
+    if (!state.lock) state.fullscreen = false;
+    if (before !== state.status + state.tune.channel) {
+      const badge = screen.querySelector(".badge");
+      const channel = screen.querySelector(".channel-readout");
+      if (state.status === "Scanning" && before.startsWith("Scanning") && badge && channel) channel.textContent = `${state.tune.channel} · ${state.tune.mhz} MHz`;
+      else render();
+    }
+  }
+  function saveLog() {
+    const csv = "signal,frequency_mhz,rssi,units,first_seen,last_seen,lost\r\n" + log.map(entry => {
+      const sample = examples[entry.id];
+      const iso = ms => ms ? new Date(ms).toISOString() : "";
+      return [sample.label, sample.mhz || "", sample.level, sample.unit, iso(entry.first), iso(entry.last), iso(entry.lost)].join(",");
+    }).join("\r\n") + "\r\n";
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url; link.download = "FPV-Scout-Simulator-Log.csv"; link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    state.notice = "CSV download requested";
+  }
+  function calibrateNext() {
+    const cal = state.calibration;
+    const active = activeId(cal.kind);
+    state.notice = "";
+    if (cal.stage === "setup") {
+      if (cal.kind === "rid") cal.stage = "listening";
+      else if (active) state.notice = "Turn off the demo source, then try again.";
+      else cal.stage = "ready";
+    } else if (cal.stage === "ready" || cal.stage === "listening") {
+      if (active) Object.assign(cal, { stage: "review", result: active });
+      else state.notice = "No matching demo source. Switch it on and retry.";
+    } else if (cal.stage === "review") {
+      references[cal.kind] = cal.result;
+      cal.stage = "saved";
+      persist();
+    } else Object.assign(cal, { stage: "setup", result: null });
+  }
+  screen.addEventListener("click", event => {
+    const action = event.target.closest("button[data-action]")?.dataset.action;
+    if (!action) return;
+    if (action.startsWith("open-")) {
+      state.calibration = null;
+      open(action.slice(5));
+      return;
+    }
+    if (action.startsWith("view-")) {
+      const kind = action.slice(5);
+      open(kind === "analog" || kind === "digital" ? "scan" : kind, kind);
+      return;
+    }
+    switch (action) {
+      case "back":
+        if (state.editor) { state.editor = ""; tune(state.tune); }
+        else if (state.logItem) state.logItem = null;
+        else if (state.page === "calibration" && state.calibration) state.calibration = null;
+        else { open(state.page === "calibration" ? "settings" : "menu"); return; }
+        state.notice = "";
+        break;
+      case "fullscreen": state.fullscreen = !state.fullscreen; break;
+      case "mode":
+        if (state.mode === "auto") { state.mode = "manual"; tune(state.tune); }
+        else startScan();
+        break;
+      case "rescan": startScan(); break;
+      case "continue": startScan(state.lock); break;
+      case "switch-graph": state.waterfall = !state.waterfall; break;
+      case "edit-channel": state.editor = "preset"; break;
+      case "switch-editor": state.editor = state.editor === "preset" ? "frequency" : "preset"; break;
+      case "auto-rescan": settings.rescan = !settings.rescan; persist(); break;
+      case "orientation": settings.orientation = settings.orientation === "Portrait" ? "Landscape" : "Portrait"; persist(); break;
+      case "wallpaper": settings.wallpaper = { Main: "All", All: "Off", Off: "Main" }[settings.wallpaper]; persist(); break;
+      case "startup": {
+        const pages = Object.keys(startPages);
+        settings.startup = pages[(pages.indexOf(settings.startup) + 1) % pages.length];
+        persist();
+        break;
+      }
+      case "test-led": state.ledUntil = performance.now() + 3000; state.notice = "LED test running"; break;
+      case "hold":
+        state.hold = !state.hold;
+        event.target.closest("button").textContent = state.hold ? "Resume" : "Hold";
+        return;
+      case "spectrum-band": state.graph24 = !state.graph24; break;
+      case "pattern": state.pattern = (state.pattern + 1) % patterns.length; break;
+      case "format": state.format = state.format === "NTSC" ? "PAL" : "NTSC"; break;
+      case "save-log": saveLog(); break;
+      case "clear-log":
+        if (window.confirm("Clear the simulated signal log?")) { log.length = 0; persist(); state.notice = ""; }
+        break;
+      case "cal-next": calibrateNext(); break;
+      default:
+        if (action.startsWith("log-")) state.logItem = action.slice(4);
+        if (action.startsWith("cal-")) state.calibration = { kind: action.slice(4), stage: "setup", result: null };
+    }
+    render();
+  });
+  screen.addEventListener("submit", event => {
+    if (event.target.id !== "tune") return;
+    event.preventDefault();
+    if (!event.target.reportValidity()) return;
+    tune(state.editor === "preset" ? presets.find(p => p.channel === $("preset").value) : { channel: "Custom", mhz: $("frequency").valueAsNumber });
+    state.editor = "";
+    render();
+  });
+  const analogControls = `<div class="pair analog-tuning">
+    <label>Band<select id="analog-band">${Object.keys(bands).map(band => `<option>${band}</option>`).join("")}</select></label>
+    <label>Channel<select id="analog-channel"></select></label></div>
+    <label class="quality">Analog LQ <output id="quality-value">96%</output><input id="quality" type="range" min="35" max="99" value="96"></label>`;
+  $("sources").innerHTML = phases.map(kind => `<div class="source">
+    <label><input type="checkbox" data-signal="${kind}" ${state.on[kind] ? "checked" : ""}>
+    <strong>${tools[kind]}</strong></label><small id="source-${kind}">${caption(kind === "analog" ? state.analogId : kind)}</small>
+    ${kind === "analog" ? analogControls : ""}</div>`).join("");
+  function setChannelOptions(band, selected) {
+    $("analog-channel").innerHTML = bands[band].map((mhz, index) =>
+      `<option value="${index + 1}">${band}${index + 1} · ${mhz} MHz</option>`
+    ).join("");
+    $("analog-channel").value = selected;
+  }
+  setChannelOptions("R", "4");
+  function benchChanged(kind, previous) {
+    if (previous && previous !== activeId(kind)) {
+      delete state.seen[kind];
+      const entry = log.find(item => item.id === previous);
+      if (entry) { entry.lost = Date.now(); persist(); }
+    }
+    if (state.page === "scan" && !state.editor) {
+      if (state.mode === "manual") tune(state.tune);
+      else if (state.status === "Digital signal" && kind === "analog" && state.on.analog) startScan();
+      else updateScan(performance.now());
+    }
+    render();
+  }
+  $("sources").addEventListener("change", event => {
+    const kind = event.target.dataset.signal;
+    if (kind) {
+      const previous = activeId(kind);
+      state.on[kind] = event.target.checked;
+      benchChanged(kind, previous);
+    } else if (event.target.id === "analog-band" || event.target.id === "analog-channel") {
+      const previous = activeId("analog");
+      const band = $("analog-band").value;
+      const channel = $("analog-channel").value;
+      if (event.target.id === "analog-band") setChannelOptions(band, channel);
+      state.analogId = band.toLowerCase() + channel;
+      $("source-analog").textContent = caption(state.analogId);
+      benchChanged("analog", previous);
+    }
+  });
+  $("quality").addEventListener("input", event => {
+    state.analogQuality = event.target.valueAsNumber;
+    $("quality-value").textContent = state.analogQuality + "%";
+    if (state.page === "menu") updateMenuReadings();
+    else if (state.page === "scan" && state.lock && !state.editor) render();
+  });
+  $("restart").addEventListener("click", () => open(settings.startup));
+  let scanCycle = performance.now();
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  setInterval(() => {
+    const now = performance.now();
+    if (state.page === "scan" && !state.editor) updateScan(now);
+    if (now - scanCycle >= 1250) {
+      scanCycle = now;
+      const kind = state.page === "menu" ? phases[state.phase] : state.page;
+      const id = activeId(kind);
+      if (id) observe(id);
+      if (state.page === "scan" && isActive(state.lock)) observe(state.lock);
+      if (state.page === "scan" && state.status === "Digital signal" && state.on.digital) observe("digital");
+      if (state.page === "menu") {
+        state.phase = (state.phase + 1) % phases.length;
+        $("menu-phase").textContent = `Checking ${tools[phases[state.phase]].toLowerCase()}…`;
+        updateMenuReadings();
+      }
+    }
+    if (!state.hold) paint();
+    const led = $("led");
+    led.dataset.on = now < state.ledUntil ? reducedMotion.matches || Math.floor(now / 300) % 2 === 0
+      : state.page === "scan" && isActive(state.lock);
+    if (state.notice === "LED test running" && now >= state.ledUntil) { state.notice = "LED test complete"; render(); }
+  }, 125);
+  open(settings.startup);
+  const rwr = new RwrModel();
+  const rf = { paused:false, focus:false, audio:false, digitalMHz:5843, unknown:false,
+    dbm:{ analog:-52, digital:-58, control:-56, rid:-61, unknown:-67 }, phase:0, next:0, started:performance.now(), lastPaint:0, lastList:'', lastJournal:'', audioContext:null };
+  const kinds = [...phases, 'unknown'];
+  const symbols = { analog:'△', digital:'□', control:'◇', rid:'○', unknown:'?' };
+  const field = (label, content) => `<label class="field">${label}${content}</label>`;
+  $('rwr-controls').innerHTML = `<div class="bench-section"><h3>Scenario presets</h3><div class="scenario-buttons">
+    <button data-scene="own">Own link only</button><button data-scene="busy">Busy spectrum</button>
+    <button data-scene="overlap">Channel overlap</button><button data-scene="quiet">Quiet band</button>
+    </div><p class="hint" style="margin-top:7px">Presets reset tracks and the journal. Quiet band lets existing contacts age out.</p></div>
+    <div class="bench-section"><h3>Receiver context</h3>
+    ${field('Our video center', `<select id="rwr-own">${presets.map(p=>`<option value="${p.mhz}" ${p.channel==='R4'?'selected':''}>${p.channel} · ${p.mhz} MHz</option>`).join('')}</select>`)}
+    ${field('Other digital activity center', '<input id="rwr-digital-mhz" type="range" min="5362" max="5945" value="5843"><output id="rwr-digital-value">5843 MHz · assumed 40 MHz wide</output>')}
+    <button id="rwr-feed" style="width:100%" aria-pressed="false">Pause scanner feed</button>
+    <p class="status-line" id="rwr-timing">SIMULATED SEQUENTIAL SCAN</p>
+    <p class="hint">Own tags are manual. They suppress overlap cautions for that observation; they do not authenticate an emitter.</p></div>`;
+  $('rwr-scenarios').append($('rwr-controls').firstElementChild);
+  for (const kind of phases) {
+    const box = document.querySelector(`[data-signal="${kind}"]`).closest('.source');
+    box.insertAdjacentHTML('beforeend', field('Simulated RF strength', `<input data-rf-level="${kind}" type="range" min="-95" max="-30" value="${rf.dbm[kind]}"><output id="rwr-level-${kind}">${rf.dbm[kind]} dBm</output>`));
+  }
+  $('sources').insertAdjacentHTML('beforeend', `<div class="source"><label><input id="rwr-unknown" type="checkbox"><strong>Unknown activity</strong></label><small>2462 MHz · no classification</small>${field('Simulated RF strength','<input data-rf-level="unknown" type="range" min="-95" max="-30" value="-67"><output id="rwr-level-unknown">-67 dBm</output>')}</div>`);
+  function rwrSamples(kind) {
+    if (kind === 'unknown') return rf.unknown ? [{id:'unknown:2462',kind,mhz:2462,width:10,dbm:rf.dbm.unknown,code:'U1',label:'Unknown activity',confidence:'Unclassified'}] : [];
+    const id = activeId(kind);
+    if (!id) return [];
+    const sample = examples[id];
+    const info = {
+      analog:['Analog video', 'Sync confirmed', 20, 'A' + String(presets.findIndex(p=>p.channel===sample.channel)+1).padStart(2,'0')],
+      digital:['Digital candidate', 'Experimental waveform match', 40, 'D1'],
+      control:['Control candidate', 'Likely ELRS · experimental', 2, 'C1'],
+      rid:['Remote ID beacon', 'Decoded demo ID', 2, 'R1']
+    }[kind];
+    return [{id:kind+':'+id,kind,mhz:kind==='digital'?rf.digitalMHz:sample.mhz||2478,width:info[2],dbm:rf.dbm[kind],code:info[3],label:info[0],confidence:info[1]}];
+  }
+  function elapsed(now) {
+    const seconds=Math.max(0,Math.floor((now-rf.started)/1000));
+    return String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');
+  }
+  function chirp(caution) {
+    if (!rf.audio || !rf.audioContext || document.hidden) return;
+    const ctx=rf.audioContext, osc=ctx.createOscillator(), gain=ctx.createGain(), t=ctx.currentTime;
+    osc.type='sine'; osc.frequency.setValueAtTime(caution?520:900,t); osc.frequency.linearRampToValueAtTime(caution?360:1100,t+.12);
+    gain.gain.setValueAtTime(0,t); gain.gain.linearRampToValueAtTime(.06,t+.015); gain.gain.exponentialRampToValueAtTime(.001,t+.17);
+    osc.connect(gain); gain.connect(ctx.destination); osc.start(t); osc.stop(t+.18);
+  }
+  function scopeAngle(mhz) {
+    if (mhz<3000) return -60+(mhz-2400)/90*120;
+    return mhz<=5800 ? 60+(mhz-5362)/438*120 : 180+(mhz-5800)/145*120;
+  }
+  const polar=(a,r)=>[120+Math.sin(a*Math.PI/180)*r,120-Math.cos(a*Math.PI/180)*r];
+  function scopeMarkup(contacts,now,status) {
+    let svg='<g fill="none" stroke="#a7fa70" stroke-opacity=".28">';
+    for(const radius of [30,60,90,112]) svg+=`<circle cx="120" cy="120" r="${radius}"/>`;
+    for(const angle of [-60,60,180]) { const [x,y]=polar(angle,112); svg+=`<path d="M120 120L${x} ${y}"/>`; }
+    svg+='</g><g fill="#b5d3a1" font-family="monospace" font-size="8" text-anchor="middle"><text x="120" y="15">2.4 GHz</text><text x="187" y="198">5.36–5.80</text><text x="53" y="198">5.80–5.95</text><text x="120" y="124" font-size="7">RF</text></g>';
+    for(const t of contacts) {
+      const aged=now-t.last>3000||status.stale, own=rwr.own.has(t.id), selected=rwr.selected===t.id;
+      const radius=32+Math.max(0,Math.min(1,(-30-t.dbm)/65))*58;
+      const [x,y]=polar(scopeAngle(t.mhz),radius);
+      const color=rwr.overlap(t,now)?'#ffbf69':own?'#91b99e':'#a7fa70';
+      const shape={analog:'<path d="M0 -7L7 6H-7Z"/>',digital:'<rect x="-6" y="-6" width="12" height="12"/>',control:'<path d="M0 -8L7 0L0 8L-7 0Z"/>',rid:'<circle r="6"/>',unknown:'<text y="4" fill="currentColor" stroke="none" text-anchor="middle" font-size="15">?</text>'}[t.kind];
+      svg+=`<g data-contact="${t.id}" tabindex="0" role="button" aria-label="Select ${t.label}, ${t.mhz} MHz" transform="translate(${x.toFixed(2)} ${y.toFixed(2)})" opacity="${aged?.3:1}" style="color:${color}" fill="none" stroke="currentColor" stroke-width="1.5"><circle r="15" fill="transparent" stroke="none" pointer-events="all"/><circle class="contact-ring" r="13" stroke="${selected?color:'transparent'}"/><circle r="10" stroke-dasharray="2 3" ${own?'':'visibility="hidden"'}/>${shape}<text y="-14" fill="currentColor" stroke="none" font-size="9" text-anchor="middle">${t.code}</text></g>`;
+    }
+    return svg;
+  }
+  function rwrRender(now=performance.now()) {
+    const status=rwr.tick(now), contacts=rwr.contacts(now);
+    const master=$('rwr-master');
+    master.hidden=!status.caution;
+    master.classList.toggle('acked',status.acknowledged);
+    master.textContent=(status.stale?'SCANNER DATA STALE':'CAUTION / POSSIBLE RF OVERLAP')+(status.acknowledged?' · ACK':'');
+    $('rwr-ack').disabled=!status.caution||status.acknowledged;
+    $('hud-state').textContent=status.stale?'SCANNER DATA STALE':status.hazards.length?'CHECK VIDEO CHANNEL':'PASSIVE RF MONITOR';
+    $('hud-feed').textContent=status.stale?'STALE':rf.paused?'PAUSED':'LIVE';
+    $('hud-feed').style.color=status.stale?'#ffbf69':'';
+    $('hud-own').textContent=rwr.center+' MHz';
+    $('hud-tracks').textContent=String(contacts.length).padStart(2,'0');
+    $('rwr-count').textContent=contacts.length+' TRACK'+(contacts.length===1?'':'S');
+    $('rwr-timing').textContent=`${rf.paused?'FEED PAUSED':'5 TOOLS / SIMULATED SEQUENTIAL SCAN'} · ${rwr.lastFeed===null?'ACQUIRING':((now-rwr.lastFeed)/1000).toFixed(1)+'s SINCE UPDATE'}`;
+    const scope=$('rwr-scope');
+    const focusedScope=document.activeElement?.closest('[data-contact]')?.dataset.contact;
+    const scopeContent=scopeMarkup(contacts,now,status);
+    if(scopeContent!==rf.lastScope) {
+      scope.innerHTML=scopeContent; rf.lastScope=scopeContent;
+      if (focusedScope) scope.querySelector(`[data-contact="${focusedScope}"]`)?.focus({preventScroll:true});
+    }
+    const rows=contacts.map(t=>{
+      const age=(now-t.last)/1000, own=rwr.own.has(t.id), overlap=rwr.overlap(t,now);
+      return `<div class="contact-row" data-selected="${rwr.selected===t.id}" data-aged="${age>3||status.stale}"><button data-select="${t.id}" aria-pressed="${rwr.selected===t.id}"><strong class="${overlap?'caution-text':''}">${symbols[t.kind]} ${t.code} · ${t.label}</strong><span>${t.dbm} dBm</span><small>${t.mhz} MHz · ${t.confidence}</small><small>${age>3?'AGED · ':''}${age.toFixed(1)}s</small></button><label><input data-own="${t.id}" type="checkbox" ${own?'checked':''}>Own</label></div>`;
+    }).join('')||'<p class="empty">Listening… contacts need two observations.</p>';
+    // Do not replace focused controls on the timer; age text catches up after interaction.
+    if(rows!==rf.lastList&&!$('rwr-contacts').contains(document.activeElement)) { $('rwr-contacts').innerHTML=rows; rf.lastList=rows; }
+    for (const row of $('rwr-contacts').querySelectorAll('.contact-row')) {
+      const track=rwr.tracks.get(row.querySelector('[data-select]').dataset.select);
+      row.dataset.selected=String(track?.id===rwr.selected);
+      row.dataset.aged=String(!track||now-track.last>3000||status.stale);
+    }
+    const t=rwr.tracks.get(rwr.selected);
+    $('rwr-detail').textContent=t?`${t.code} / ${t.mhz} MHz / ${t.width} MHz assumed width / ${t.dbm} dBm\n${t.confidence}. ${t.kind==='rid'?'ID: SIM-DEMO-01. ':''}${rwr.own.has(t.id)?'Manually tagged own. ':''}${(now-t.last>3000||status.stale)?'STALE observation. ':''}First seen ${elapsed(t.first)} · age ${((now-t.last)/1000).toFixed(1)}s. Bearing / range unavailable.`:'Select a contact on the scope or in the list.';
+    const journal=rwr.events.map(e=>`<li data-caution="${e.caution}"><time>${elapsed(e.now)}</time><span>${e.message}</span></li>`).join('')||'<li><time>00:00</time><span>MONITOR STARTED · DEMO INPUT</span></li>';
+    if(journal!==rf.lastJournal) { $('rwr-events').innerHTML=journal; rf.lastJournal=journal; }
+    if(rwr.serial>rf.lastTone) chirp(rwr.events[0]?.caution);
+    rf.lastTone=rwr.serial;
+  }
+  function resetRwr() {
+    rwr.tracks.clear(); rwr.events=[]; rwr.selected=null; rwr.lastFeed=null; rwr.startedAt=null; rwr.alertKey=''; rwr.ackKey='';
+    rf.started=performance.now(); rf.phase=0; rf.next=0; rf.lastTone=rwr.serial; rf.paused=false;
+    $('rwr-feed').textContent='Pause scanner feed'; $('rwr-feed').setAttribute('aria-pressed','false');
+  }
+  function scenario(name) {
+    if(name!=='quiet') {
+      resetRwr();
+      state.analogId='r4'; $('analog-band').value='R'; setChannelOptions('R','4'); $('source-analog').textContent=caption('r4');
+      rwr.own=new Set(['analog:r4']); rwr.center=5769; $('rwr-own').value='5769';
+    }
+    const busy=name==='busy'||name==='overlap';
+    Object.assign(state.on,{analog:name!=='quiet',digital:busy,control:busy,rid:busy}); rf.unknown=busy;
+    rf.digitalMHz=name==='overlap'?5775:5843;
+    $('rwr-digital-mhz').value=rf.digitalMHz;
+    $('rwr-digital-value').textContent=rf.digitalMHz+' MHz · assumed 40 MHz wide';
+    for(const kind of phases) document.querySelector(`[data-signal="${kind}"]`).checked=state.on[kind];
+    $('rwr-unknown').checked=rf.unknown;
+    render(); rwrRender();
+  }
+  $('rwr-controls').addEventListener('click',event=>{
+    const scene=event.target.closest('[data-scene]')?.dataset.scene;
+    if(scene) scenario(scene);
+  });
+  $('rwr-scenarios').addEventListener('click',event=>{
+    const scene=event.target.closest('[data-scene]')?.dataset.scene;
+    if(scene) scenario(scene);
+  });
+  $('rwr-own').addEventListener('change',event=>{rwr.center=Number(event.target.value); rwrRender();});
+  $('rwr-digital-mhz').addEventListener('input',event=>{
+    rf.digitalMHz=Number(event.target.value); $('rwr-digital-value').textContent=rf.digitalMHz+' MHz · assumed 40 MHz wide';
+  });
+  $('sources').addEventListener('input',event=>{
+    const kind=event.target.dataset.rfLevel;
+    if(kind) {rf.dbm[kind]=Number(event.target.value); $('rwr-level-'+kind).textContent=rf.dbm[kind]+' dBm';}
+  });
+  $('rwr-unknown').addEventListener('change',event=>{rf.unknown=event.target.checked;});
+  $('rwr-feed').addEventListener('click',()=>{
+    rf.paused=!rf.paused; $('rwr-feed').textContent=rf.paused?'Resume scanner feed':'Pause scanner feed';
+    $('rwr-feed').setAttribute('aria-pressed',String(rf.paused)); rwrRender();
+  });
+  $('rwr-focus').addEventListener('click',()=>{
+    rf.focus=!rf.focus; $('hud-view').classList.toggle('focus',rf.focus); $('rwr-focus').textContent=rf.focus?'Focus on':'Focus off';
+    $('rwr-focus').setAttribute('aria-pressed',String(rf.focus)); $('focus-label').textContent=rf.focus?'FOCUS':'NAV';
+  });
+  $('rwr-audio').addEventListener('click',async()=>{
+    try {
+      if(!rf.audioContext) rf.audioContext=new (window.AudioContext||window.webkitAudioContext)();
+      await rf.audioContext.resume(); rf.audio=!rf.audio; $('rwr-audio').textContent=rf.audio?'Audio on':'Audio off';
+      $('rwr-audio').setAttribute('aria-pressed',String(rf.audio)); chirp(false);
+    } catch { $('rwr-audio').textContent='Audio unavailable'; }
+  });
+  $('rwr-ack').addEventListener('click',()=>{rwr.acknowledge(); rwrRender();});
+  function selectContact(id) {rwr.selected=id; rf.lastList=''; rwrRender();}
+  $('rwr-contacts').addEventListener('click',event=>{const id=event.target.closest('[data-select]')?.dataset.select; if(id) selectContact(id);});
+  $('rwr-contacts').addEventListener('change',event=>{
+    const id=event.target.dataset.own;
+    if(id) {if(event.target.checked) rwr.own.add(id); else rwr.own.delete(id); rwrRender();}
+  });
+  $('rwr-scope').addEventListener('click',event=>{const id=event.target.closest('[data-contact]')?.dataset.contact; if(id) selectContact(id);});
+  $('rwr-scope').addEventListener('keydown',event=>{
+    if(event.key==='Enter'||event.key===' ') {event.preventDefault(); const id=event.target.closest('[data-contact]')?.dataset.contact; if(id) selectContact(id);}
+  });
+  document.querySelectorAll('[data-lab-view]').forEach(b=>b.addEventListener('click',()=>{
+    const rwrVisible=b.dataset.labView==='rwr'; $('rwr-lab').hidden=!rwrVisible; $('original-device').hidden=rwrVisible; $('rwr-controls').hidden=!rwrVisible; $('rwr-scenarios').hidden=!rwrVisible;
+    document.querySelectorAll('[data-lab-view]').forEach(tab=>tab.setAttribute('aria-pressed',String(tab===b)));
+    render();
+  }));
+  function paintTerrain(now) {
+    const canvas=$('rwr-terrain'), c=canvas.getContext('2d'), w=canvas.width,h=canvas.height;
+    const sky=c.createLinearGradient(0,0,0,h*.65); sky.addColorStop(0,'#1d3947'); sky.addColorStop(1,'#8caca3'); c.fillStyle=sky; c.fillRect(0,0,w,h);
+    const mountain=(points,color)=>{c.beginPath();c.moveTo(0,h);for(const [x,y] of points)c.lineTo(x*w,y*h);c.lineTo(w,h);c.closePath();c.fillStyle=color;c.fill();};
+    mountain([[0,.39],[.09,.26],[.19,.4],[.27,.3],[.39,.45],[.49,.37],[.59,.46],[.7,.21],[.78,.32],[.87,.15],[1,.34]],'#627b78');
+    mountain([[0,.41],[.09,.37],[.18,.51],[.29,.45],[.4,.56],[.5,.52],[.65,.48],[.77,.34],[.88,.4],[1,.29]],'#3b5b53');
+    mountain([[0,.44],[.17,.61],[.36,.65],[.5,.58],[.62,.65],[.82,.54],[1,.39]],'#26483a');
+    const ground=c.createLinearGradient(0,h*.55,0,h);ground.addColorStop(0,'#46634b');ground.addColorStop(1,'#243e2e');
+    c.fillStyle=ground;c.beginPath();c.moveTo(w*.49,h*.56);c.lineTo(w*.66,h);c.lineTo(0,h);c.closePath();c.fill();
+    c.fillStyle='#b2ba8f25';c.beginPath();c.moveTo(w*.5,h*.57);c.bezierCurveTo(w*.4,h*.7,w*.7,h*.85,w*.54,h);c.lineTo(w*.45,h);c.bezierCurveTo(w*.6,h*.85,w*.32,h*.7,w*.49,h*.57);c.fill();
+    const t=reducedMotion.matches?0:(now-rf.started)/12000;
+    for(let i=0;i<65;i++){
+      const depth=((i/65+t*.05)%1), y=h*(.59+.46*depth*depth), side=i%2?1:-1;
+      const x=w*(.5+side*(.09+((i*37)%29)/60)*depth), size=3+depth*depth*38;
+      c.fillStyle=i%3?'#163a2b':'#20432f';c.beginPath();c.moveTo(x,y-size);c.lineTo(x+size*.4,y);c.lineTo(x-size*.4,y);c.closePath();c.fill();
+    }
+    const shade=c.createLinearGradient(0,0,0,h);shade.addColorStop(0,'#030b0922');shade.addColorStop(.5,'#030b0900');shade.addColorStop(1,'#030b0980');c.fillStyle=shade;c.fillRect(0,0,w,h);
+  }
+  setInterval(()=>{
+    const now=performance.now();
+    if(!rf.paused&&now>=rf.next) {rwr.ingest(rwrSamples(kinds[rf.phase]),now);rf.phase=(rf.phase+1)%kinds.length;rf.next=now+250;}
+    if(!$('rwr-lab').hidden) {rwrRender(now);paintTerrain(now);}
+  },125);
+  scenario('busy');
+  paintTerrain(performance.now());
+  // Local inspection hooks for deterministic browser checks; no hardware or network access.
+  window.rfwr={model:rwr,simulation:rf,scenario,render:rwrRender,samples:rwrSamples};
+
+</script>
+</body>
+</html>

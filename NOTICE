@@ -1,0 +1,17 @@
+RF-WR — RF Warning Receiver
+Copyright (c) 2026 Vale Remote Solutions
+License: GPL-3.0-only; see LICENSE.
+
+Derived from the FPV Scout offline simulator:
+  https://github.com/VALE-SOLUTIONS/FPV-Scout
+  Upstream commit: fc0ea9969ab99d9e9db200d682491faae254416e
+  Source path: tools/offline-simulator/FPV-Scout-Offline-Simulator.html
+  Snapshot retained unmodified in vendor/FPV-Scout-Offline-Simulator.html.
+
+RF-WR additions include the cockpit HUD, RF scope, simulated contact model,
+warning logic, observation controls, build script, and local validation.
+
+FPV Scout's hardware firmware credits ESPsoup, ESPARGOS ESP-SDR, and C5VRX.
+Their hardware firmware is not included in this simulator-only repository.
+The F/A-18-inspired visual treatment is an independent design and implies
+no aircraft manufacturer, Caddx, or fpvOS endorsement.
