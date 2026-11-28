@@ -10,7 +10,7 @@ RF-WR ("RF Warning Receiver") is an RF awareness display for FPV. It has three p
 | `firmware/` | Small ESP-IDF bench scanner for the XIAO ESP32-C5: passive Wi-Fi sweep (41 ch, 2.4 + 5 GHz) + Wi-Fi beacon Remote ID, prints `RWR [json]` lines for the HUD | Works on hardware; superseded by `quad/` for detection |
 | `quad/` | FPV Scout firmware built headless (`CONFIG_SCOUT_QUAD`), writes threat lines into the Betaflight OSD over MSP | Runs on the XIAO; **FC link not working yet** (see Open problems) |
 
-Docs: `README.md`, `docs/quad-hookup.md` (wiring, Betaflight setup, own-link rules, known problems, plan). Remote: `github.com/VALE-SOLUTIONS/RF-WR` (private), branch `main`, last pushed commit `92ac22d`. Commit as `VALE-SOLUTIONS <225650979+VALE-SOLUTIONS@users.noreply.github.com>` (repo-local git config is set).
+Docs: `README.md`, `docs/quad-hookup.md` (wiring, Betaflight setup, own-link rules, known problems, plan). Remote: `github.com/VALE-SOLUTIONS/RF-WR` (private), branch `main`, last firmware commit `92ac22d` (this handoff added in `3cdb105`). Commit as `VALE-SOLUTIONS <225650979+VALE-SOLUTIONS@users.noreply.github.com>` (repo-local git config is set).
 
 ## Licensing and attribution (mandatory)
 
