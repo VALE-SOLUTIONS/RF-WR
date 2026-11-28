@@ -1,0 +1,91 @@
+# RF-WR: agent handoff
+
+State as of 2026-11-28. Read this before changing anything.
+
+RF-WR ("RF Warning Receiver") is an RF awareness display for FPV. It has three parts:
+
+| Path | What | Status |
+|---|---|---|
+| `dist/RF-WR.html` (built from `src/` by `scripts/build.py`) | Browser HUD simulator, F/A-18-style scope. **Connect C5** button reads live data over Web Serial | Works; live mode not tried against hardware |
+| `firmware/` | Small ESP-IDF bench scanner for the XIAO ESP32-C5: passive Wi-Fi sweep (41 ch, 2.4 + 5 GHz) + Wi-Fi beacon Remote ID, prints `RWR [json]` lines for the HUD | Works on hardware; superseded by `quad/` for detection |
+| `quad/` | FPV Scout firmware built headless (`CONFIG_SCOUT_QUAD`), writes threat lines into the Betaflight OSD over MSP | Runs on the XIAO; **FC link not working yet** (see Open problems) |
+
+Docs: `README.md`, `docs/quad-hookup.md` (wiring, Betaflight setup, own-link rules, known problems, plan). Remote: `github.com/VALE-SOLUTIONS/RF-WR` (private), branch `main`, last pushed commit `92ac22d`. Commit as `VALE-SOLUTIONS <225650979+VALE-SOLUTIONS@users.noreply.github.com>` (repo-local git config is set).
+
+## Licensing and attribution (mandatory)
+
+`quad/` is a copy of `VALE-SOLUTIONS/FPV-Scout` `espsoup/` at `fc0ea99`, which derives from ESPsoup (GPL-3.0-or-later) and **C5VRX by Twotoz** (GPL-3.0-only). C5VRX's `AGENTS.md` requires visible credit in the README for any reuse: keep the attribution paragraph in `README.md`, `quad/LICENSE`, `quad/NOTICE`, `quad/SOURCES-FPV-Scout.md`, `quad/licenses/`. Do not strip or reword provenance. RF-WR is GPL-3.0-only.
+
+## Build environment (Windows, PowerShell)
+
+- ESP-IDF v6.0.2 at `C:\Users\Riley\esp\esp-idf-v6.0.2`, tools in `C:\Espressif`. Wrapper: `C:\Users\Riley\esp\idf.ps1 <project dir> <idf.py args>`. Quote `-B`, `-p` and `-D...` args, because PowerShell binds a bare `-D` to its own parameter.
+- `quad/` needs the Rust core: `$env:RUSTUP_TOOLCHAIN='1.100.0'`, target `riscv32imac-unknown-none-elf` (installed).
+- Quad build (XIAO):
+  ```powershell
+  $env:RUSTUP_TOOLCHAIN='1.100.0'; $q='C:\Users\Riley\esp\RF-WR\quad'
+  & C:\Users\Riley\esp\idf.ps1 $q '-B' "$q\build-quad" '-DIDF_TARGET=esp32c5' "-DSDKCONFIG=$q\build-quad\sdkconfig" '-DSDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.defaults.esp32c5;sdkconfig.defaults.cyd-c5;sdkconfig.defaults.quad' build
+  ```
+  NiceMCU variant: build dir `build-nicemcu`, append `;sdkconfig.defaults.nicemcu`.
+- HUD: `python scripts/build.py`, `node tests/model.test.cjs`, `node tests/browser.test.mjs` (Chrome).
+- Host caveat: Fusion 360 on this PC has leaked ~80 GB of commit charge. PowerShell then fails with OutOfMemory / "CLR failed" and builds fail. Check free commit (`Win32_OperatingSystem.FreeVirtualMemory`) before building.
+
+## Hardware
+
+- **XIAO ESP32-C5** (ESP32-C5HR8, 8 MB flash, 8 MB PSRAM), COM34, MAC `10:bd:a3:cd:c9:f4`. Runs the `quad/` build.
+  - MSP UART1: **D6 = GPIO11 = TX**, **D7 = GPIO12 = RX**, 115200.
+  - Leave D0, D1, D8, D9, D10 unconnected: FPV Scout's PARLIO capture drives GPIO 0, 1, 3, 4, 5, 8, 9, 10 as outputs.
+- **NiceMCU ESP32-C5 Mini** (ESP32-C5HF4, 4 MB flash, **no PSRAM**; header TX/RX = GPIO11/12; VIN = 5 V; user LED IO23). Config `quad/sdkconfig.defaults.nicemcu` plus an internal-RAM fallback for the Remote ID state exist, but this variant has **never been built or tested**. The open question is whether NimBLE + scanner fit in 384 KB SRAM. Test it on the XIAO with PSRAM off first (same die).
+- **FC: SKYSTARS F7 HD PRO** (STM32F722), Betaflight **2026.6.2**, USB VID 0483 (was COM36). Analog setup: `osd_displayport_device = MAX7456`, SmartAudio VTX on UART6, VTX on **R3 5732 MHz**.
+  - Serial (saved): `VCP` MSP · `UART1` 64 (serial RX) · `UART2` 1 (MSP, the user's SpeedyBee Bluetooth, **keep**) · `UART3` 1024 (ESC telemetry) · `UART4` 1 (MSP for the XIAO, enabled this session) · `UART5` 0 · `UART6` 2048 (SmartAudio).
+  - UART4 pins: TX4 = A00, RX4 = A01.
+  - `vtx_band/channel/freq` = 0 (no VTX table), so the FC reports no VTX frequency.
+
+## How the quad build works
+
+- **Detection is FPV Scout's, unchanged.** `scout_video.h`, `fpv_detect.h`, `scout_digital.h`, the DSP/capture headers and `rust-scout/` are byte-identical to FPV Scout `fc0ea99`. The CYD main-menu loop `scout_all_step` (analog → digital → control → Remote ID) runs headless; one pass takes about 8 s.
+- **Display stubs:** `quad/components/cyd_c5/cyd_quad.c` replaces the LCD/touch/SD/LED driver with no-ops when `CONFIG_SCOUT_QUAD=y`.
+- **OSD layer:** `quad/main/families/c5_c6_c61/scout_quad.h`, hooked into `cyd_ui.h` under `#if CONFIG_SCOUT_QUAD`. Every 250 ms it formats four 16-character lines and sends changed ones with `MSP2_SET_TEXT` (0x3007, text types 7–10 = Betaflight Custom message 1–4). All four are re-sent every 2 s, because the FC keeps them in RAM only. An empty slot shows the literal `CUSTOM_MSGn`, so lines are blanked with a space.
+  - Line 1: `RWR CLEAR` / `RWR CLEAR NOVTX` / `RWR n CONTACTS` / `!RF OVERLAP <own mhz>`
+  - Line 2: `ANA <ch> <mhz>`
+  - Line 3: `DIG O4|AVT|? <mhz>`
+  - Line 4: `ELRS DJI RIDn`
+- **Own link:** every 2 s the C5 sends `MSP_VTX_CONFIG` (88, MSP v1) and parses freq (payload bytes 5–6) and type (5 = MSP VTX → digital, 40 MHz; others analog, 20 MHz). A manual own link on the USB console overrides it and is kept in NVS (`rfwr`/`own`):
+  - `RWR OWN <5300-5950> A [skip 10-60]`: analog, default skip ±30
+  - `RWR OWN <mhz> D [width 10-60]`: digital
+  - `RWR OWN OFF`, `RWR OWN?`
+
+  The analog sweep skips ±skip around an analog own link and ±10 around a digital one (a digital link can't fake video sync). The digital probe skips max(skip, width/2, 10). Overlap uses both widths. The XIAO currently has `RWR OWN 5732 A` stored (skip 30).
+- **Self-check:** a boot self-check (`quad_selftest`) asserts the line formats and skip/overlap boundaries and prints `RWR quad selftest OK`. Each changed OSD line is echoed on USB as `RWR OSD n "..."`. `SCOUT?` returns pass count, errors and heap.
+
+## Betaflight facts learned the hard way (2026.6.2)
+
+- Custom message positions have **no CLI setting**. They are OSD elements **81–84** (`#ifdef` blocks in the enum all come after element 88, so these indices are stable). Set them with `MSP_SET_OSD_CONFIG` (85): `[element u8][pos u16][screen=1]`, then `MSP_EEPROM_WRITE` (250).
+  - pos = `x | y<<5 | 0x3800`; 0x3800 = visible in OSD profiles 1–3, matching the user's other elements.
+  - Currently saved: 81 = 14689 (x1, y11), 82 = 14721 (x1, y12), 83 = 14737 (x17, y12), 84 = 14705 (x17, y11).
+- `MSP_OSD_CONFIG` (84) replies exceed 255 bytes. Use **MSP v2** (16-bit length), not v1 (jumbo frames).
+- `MSP2_GET_TEXT` does **not** handle the custom message types, so the FC's received text can't be read back.
+- `serialpassthrough` with a **number** uses the 0-based port id (4 = UART5). Use the name: `serialpassthrough UART4 115200`. The FC stays bridged until it restarts.
+- The Betaflight web app in Chrome (window title "Betaflight - Google Chrome") holds the FC's COM port; disconnect it before using the CLI or MSP.
+- Leaving the CLI with `exit` reboots without saving; `save` persists.
+- Test scripts (PowerShell, MSP v2 with CRC8 DVB-S2): `tools/bf-msp/osd-read.ps1`, `osd-place.ps1`, `uart4-passthrough.ps1`. COM ports are hard-coded: FC COM36, XIAO COM34.
+
+## XIAO USB gotchas
+
+- Connecting esptool to the running app often fails with **"Write timeout"** and leaves the USB port refusing writes. Recovery: hold BOOT, tap RESET, release BOOT, then use esptool with `--before no-reset --after watchdog-reset`.
+- An RTS reset, opening the port with RTS asserted, or sometimes a plain RESET lands in ROM download mode: writes are accepted but nothing answers. Recover from the PC with `python -m esptool --chip esp32c5 -p COM34 --before no-reset --after watchdog-reset chip-id`.
+- Flash from `quad/build-quad`: `python -m esptool --chip esp32c5 -p COM34 -b 460800 --before no-reset --after watchdog-reset write-flash "@flash_args"`.
+
+## Open problems (in priority order)
+
+1. **The FC no longer enumerates on USB.** It runs (status LED blinks). The PC's USB stack is healthy, and one cable/port pair turned out to be dead for data (the XIAO didn't enumerate on it either). History:
+   - FC USB worked whenever the XIAO's **5V wire** to the FC was off.
+   - With it on, USB failed (error 43 "Device Descriptor Request Failed"), even on battery power and with D6 lifted.
+   - Since the D6 → RX4 reflow, the FC is not seen at all, even on the known-good cable.
+
+   Leading hypothesis: the XIAO's 5V wire is on a VBUS/USB-related pad rather than a plain 5V pad, and/or the reflow bridged something near the FC's USB lines. Next step: disconnect the 5V wire, replug, inspect the pads (ask the user for a photo).
+2. **XIAO → FC on UART4 receives nothing.** Passthrough proved FC TX4 → XIAO D7 works (the XIAO parsed an injected `MSP_VTX_CONFIG` reply, `fc=5800`). XIAO D6 → FC RX4 delivered 0 bytes. The wires are now the right way round. Suspect the D6 joint/pad (currently lifted). This is why the goggles show `CUSTOM_MSG1-4` placeholders instead of RWR text.
+3. **Own VTX overloads the C5.** On the bench (VTX a few cm from the XIAO) the XIAO reported "analog video" up to ±49 MHz from 5732 and "digital" at 5683. With the battery out it reported none. The ±30 skip only removes the nearest hits. Needs antenna separation / lowest VTX power testing; widening the skip further blinds the band.
+4. **Own ELRS** radio link always shows as `ELRS` on line 4 (own-link covers video only).
+5. **Remote ID** listening runs every pass but hasn't decoded a broadcast here (none nearby). FPV Scout decoded live BLE Remote ID on the CYD in 1.15.1.
+6. **NiceMCU build** is untested (see Hardware).
+7. Plan steps 3–7 in `docs/quad-hookup.md` (FC bench, analog/digital quad tests, desense measurement, first flight).
