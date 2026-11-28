@@ -46,7 +46,7 @@
   }
   function scopeAngle(mhz) {
     if (mhz<3000) return -60+(mhz-2400)/90*120;
-    return mhz<=5800 ? 60+(mhz-5362)/438*120 : 180+(mhz-5800)/145*120;
+    return mhz<=5800 ? 60+Math.max(0,mhz-5362)/438*120 : 180+(mhz-5800)/145*120; // live Wi-Fi below 5362 sits on the sector edge
   }
   const polar=(a,r)=>[120+Math.sin(a*Math.PI/180)*r,120-Math.cos(a*Math.PI/180)*r];
   function scopeMarkup(contacts,now,status) {
@@ -77,7 +77,7 @@
     $('hud-own').textContent=rwr.center+' MHz';
     $('hud-tracks').textContent=String(contacts.length).padStart(2,'0');
     $('rwr-count').textContent=contacts.length+' TRACK'+(contacts.length===1?'':'S');
-    $('rwr-timing').textContent=`${rf.paused?'FEED PAUSED':'5 TOOLS / SIMULATED SEQUENTIAL SCAN'} · ${rwr.lastFeed===null?'ACQUIRING':((now-rwr.lastFeed)/1000).toFixed(1)+'s SINCE UPDATE'}`;
+    $('rwr-timing').textContent=`${rf.live?'XIAO C5 / LIVE WI-FI SWEEP':rf.paused?'FEED PAUSED':'5 TOOLS / SIMULATED SEQUENTIAL SCAN'} · ${rwr.lastFeed===null?'ACQUIRING':((now-rwr.lastFeed)/1000).toFixed(1)+'s SINCE UPDATE'}`;
     const scope=$('rwr-scope');
     const focusedScope=document.activeElement?.closest('[data-contact]')?.dataset.contact;
     const scopeContent=scopeMarkup(contacts,now,status);
@@ -97,7 +97,7 @@
       row.dataset.aged=String(!track||now-track.last>3000||status.stale);
     }
     const t=rwr.tracks.get(rwr.selected);
-    $('rwr-detail').textContent=t?`${t.code} / ${t.mhz} MHz / ${t.width} MHz assumed width / ${t.dbm} dBm\n${t.confidence}. ${t.kind==='rid'?'ID: SIM-DEMO-01. ':''}${rwr.own.has(t.id)?'Manually tagged own. ':''}${(now-t.last>3000||status.stale)?'STALE observation. ':''}First seen ${elapsed(t.first)} · age ${((now-t.last)/1000).toFixed(1)}s. Bearing / range unavailable.`:'Select a contact on the scope or in the list.';
+    $('rwr-detail').textContent=t?`${t.code} / ${t.mhz} MHz / ${t.width} MHz assumed width / ${t.dbm} dBm\n${t.confidence}. ${t.kind==='rid'?'ID: '+(t.uid||(rf.live?'not decoded':'SIM-DEMO-01'))+'. ':''}${rwr.own.has(t.id)?'Manually tagged own. ':''}${(now-t.last>3000||status.stale)?'STALE observation. ':''}First seen ${elapsed(t.first)} · age ${((now-t.last)/1000).toFixed(1)}s. Bearing / range unavailable.`:'Select a contact on the scope or in the list.';
     const journal=rwr.events.map(e=>`<li data-caution="${e.caution}"><time>${elapsed(e.now)}</time><span>${e.message}</span></li>`).join('')||'<li><time>00:00</time><span>MONITOR STARTED · DEMO INPUT</span></li>';
     if(journal!==rf.lastJournal) { $('rwr-events').innerHTML=journal; rf.lastJournal=journal; }
     if(rwr.serial>rf.lastTone) chirp(rwr.events[0]?.caution);
@@ -156,6 +156,32 @@
     } catch { $('rwr-audio').textContent='Audio unavailable'; }
   });
   $('rwr-ack').addEventListener('click',()=>{rwr.acknowledge(); rwrRender();});
+  // Live feed: the XIAO C5 firmware prints one "RWR [samples]" JSON line per channel dwell.
+  $('rwr-serial').addEventListener('click',async()=>{
+    const button=$('rwr-serial');
+    if(!('serial' in navigator)) { button.textContent='Web Serial unavailable'; return; }
+    if(rf.live) { rf.live.cancel(); return; }
+    let port;
+    try { port=await navigator.serial.requestPort(); await port.open({baudRate:115200}); } catch { return; }
+    resetRwr(); rwr.own=new Set(); button.textContent='C5 live · disconnect'; button.setAttribute('aria-pressed','true');
+    const reader=port.readable.pipeThrough(new TextDecoderStream()).getReader();
+    rf.live=reader; let buffer='';
+    try {
+      for(;;) {
+        const {value,done}=await reader.read();
+        if(done) break;
+        buffer+=value;
+        const lines=buffer.split('\n'); buffer=lines.pop();
+        for(const line of lines) {
+          if(!line.startsWith('RWR [')) continue;
+          try { rwr.ingest(JSON.parse(line.slice(4)),performance.now()); } catch {} // a torn line is dropped; the next dwell refreshes it
+        }
+      }
+    } catch {} finally {
+      reader.releaseLock(); await port.close().catch(()=>{});
+      rf.live=null; resetRwr(); button.textContent='Connect C5'; button.setAttribute('aria-pressed','false');
+    }
+  });
   function selectContact(id) {rwr.selected=id; rf.lastList=''; rwrRender();}
   $('rwr-contacts').addEventListener('click',event=>{const id=event.target.closest('[data-select]')?.dataset.select; if(id) selectContact(id);});
   $('rwr-contacts').addEventListener('change',event=>{
@@ -191,7 +217,7 @@
   }
   setInterval(()=>{
     const now=performance.now();
-    if(!rf.paused&&now>=rf.next) {rwr.ingest(rwrSamples(kinds[rf.phase]),now);rf.phase=(rf.phase+1)%kinds.length;rf.next=now+250;}
+    if(!rf.live&&!rf.paused&&now>=rf.next) {rwr.ingest(rwrSamples(kinds[rf.phase]),now);rf.phase=(rf.phase+1)%kinds.length;rf.next=now+250;}
     if(!$('rwr-lab').hidden) {rwrRender(now);paintTerrain(now);}
   },125);
   scenario('busy');

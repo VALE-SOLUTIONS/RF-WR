@@ -1,0 +1,6 @@
+# RF-WR quad: XIAO ESP32-C5 (8 MB flash, 8 MB PSRAM) feeding the Betaflight OSD.
+# Layer after sdkconfig.defaults;sdkconfig.defaults.esp32c5;sdkconfig.defaults.cyd-c5.
+CONFIG_SCOUT_QUAD=y
+CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
+# GPIO11/12 (XIAO D6/D7) carry MSP to the FC on UART1, so the burst UART0 bridge is off.
+# CONFIG_ESP_SDR_UART_ENABLED is not set
