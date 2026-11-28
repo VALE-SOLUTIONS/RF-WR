@@ -44,7 +44,7 @@ In `dist/RF-WR.html`, press **Connect C5** and pick the XIAO's port to swap the 
 | Custom message 3 | Digital video, e.g. `DIG O4 5795`, `DIG AVT 5800`, `DIG ? 5760` |
 | Custom message 4 | `ELRS`, `DJI`, `RID2` (Remote ID broadcasts seen in the last 30 s) |
 
-Every two seconds the C5 reads the FC's VTX frequency (`MSP_VTX_CONFIG`). Detections within 10 MHz of it count as your own VTX and are skipped. Without a VTX frequency, line 1 reads `RWR CLEAR NOVTX` and overlap warnings are off.
+Every two seconds the C5 reads the FC's VTX frequency and type (`MSP_VTX_CONFIG`), or you can set the own link by hand on the USB console (`RWR OWN 5806 A`, `RWR OWN 5795 D`). Detections on your own link are skipped, using a wider skip for digital links. Without a VTX frequency, line 1 reads `RWR CLEAR NOVTX` and overlap warnings are off. See [Own link](docs/quad-hookup.md#own-link).
 
 See [docs/quad-hookup.md](docs/quad-hookup.md) for analog and digital VTX hookup, the UART budget, known problems and the plan.
 

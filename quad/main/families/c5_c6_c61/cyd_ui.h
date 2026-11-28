@@ -21,7 +21,8 @@
 #if CONFIG_SCOUT_QUAD
 #include "scout_quad.h"
 #else
-#define quad_is_own(mhz) false
+#define quad_skip_analog(mhz) false
+#define quad_skip_digital(mhz) false
 #endif
 
 typedef struct { const char *name; unsigned mhz; } scout_channel_t;
@@ -932,7 +933,7 @@ static void scout_rf_probe(unsigned centre) {
     const unsigned mhz = (estimate + 500) / 1000;
     if (cal_digital && !scout_cal_peak_rise(scout.cal.quiet_plot,scout.spectrum_work,
         scout_frequency_x((int)mhz*1000-3000),scout_frequency_x((int)mhz*1000+3000))) return;
-    if (mhz < 5650 || mhz > 5925 || quad_is_own(mhz)) return;
+    if (mhz < 5650 || mhz > 5925 || quad_skip_digital(mhz)) return;
     if (scout.manual) {
         const unsigned tuned = scout_current_channel().mhz;
         const unsigned distance_khz = (tuned > mhz ? tuned - mhz : mhz - tuned) * 1000;
@@ -1816,6 +1817,9 @@ static void cyd_ui_host_command(const char *line) {
 }
 /* Read-only diagnostics do not interrupt scanning or take the host lease. */
 static bool cyd_ui_command(const char *line) {
+#if CONFIG_SCOUT_QUAD
+    if (quad_command(line)) return true;
+#endif
 #ifdef SCOUT_VIDEO_PROBE
     if (!strcmp(line, "SCOUT ALL OPEN")) {
         scout_open_page(SCOUT_MENU);
@@ -2118,7 +2122,7 @@ static void scout_scan_refresh(int64_t now) {
 static void scout_shortlist(fpv_evidence_t evidence) {
     if (evidence.h_pairs < 4 && evidence.v_pairs < 2) return;
     const int mhz = (int)scout_channels[scout.channel].mhz;
-    if (abs(mhz - (int)scout.skipped_mhz) <= 10 || quad_is_own(mhz)) return;
+    if (abs(mhz - (int)scout.skipped_mhz) <= 10 || quad_skip_analog(mhz)) return;
     if (scout.rechecking && mhz == (int)scout_channels[scout.recheck_channel].mhz) return;
     for (unsigned i = 0; i < scout.candidate_count; i++)
         if (mhz == (int)scout_channels[scout.candidates[i].channel].mhz) return;
@@ -2624,13 +2628,14 @@ static void quad_step(int64_t now) {
     }
     if (now < next_send) return;
     next_send = now + QUAD_SEND_US;
-    quad_view_t v = {.own_mhz = quad_own_mhz};
+    quad_view_t v = {.own = quad_own()};
+    /* Re-check here too: the own link may have been set after the detection was made. */
     if (scout.all.analog_at && now - scout.all.analog_at < SCOUT_ALL_ANALOG_AGE_US) {
         const scout_channel_t ch = scout_channels[scout.all.analog_channel];
-        if (!quad_is_own(ch.mhz)) v.analog_name = ch.name, v.analog_mhz = ch.mhz;
+        if (!quad_skip_analog(ch.mhz)) v.analog_name = ch.name, v.analog_mhz = ch.mhz;
     }
     const scout_rf_hit_t rf = scout.all.digital.shown;
-    if (rf.kind && rf.mhz) v.digital_kind = rf.kind, v.digital_mhz = rf.mhz, v.digital_width_khz = rf.width_khz;
+    if (rf.kind && rf.mhz && !quad_skip_digital(rf.mhz)) v.digital_kind = rf.kind, v.digital_mhz = rf.mhz, v.digital_width_khz = rf.width_khz;
     v.elrs = scout.control.elrs_hops >= 2 && now - scout.control.elrs_at < 8000000;
     v.dji = scout.control.dji_matches >= 2 && now - scout.control.dji_at < 8000000;
     v.rid = scout_rid_recent(now);
