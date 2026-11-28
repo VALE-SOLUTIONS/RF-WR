@@ -23,12 +23,15 @@
 #define QUAD_VTX_POLL_US 2000000LL
 #define QUAD_VTX_STALE_US 10000000LL
 #define QUAD_ANALOG_GUARD_MHZ 10  /* nearest preset channels sit 5-6 MHz apart */
+/* Bench, 2026-11-27: an own analog VTX a few cm from the C5 still showed video sync with
+ * the C5 tuned 13 and 27 MHz away (gone with the VTX off), so its default skip is wider. */
+#define QUAD_OWN_ANALOG_SKIP_MHZ 30
 #define QUAD_ANALOG_WIDTH 20
 #define QUAD_DIGITAL_WIDTH 40     /* DJI O4 / Walksnail / HDZero widest common mode */
 #define QUAD_VTXDEV_MSP 5         /* Betaflight vtxDevType_e: MSP VTX = HDZero, Walksnail */
 
-/* The quad's own video link; mhz 0 = unknown. */
-typedef struct { uint16_t mhz; uint8_t width; bool digital; } quad_own_t;
+/* The quad's own video link; mhz 0 = unknown. skip = analog-sweep skip, +- MHz. */
+typedef struct { uint16_t mhz; uint8_t width; bool digital; uint8_t skip; } quad_own_t;
 static quad_own_t quad_fc, quad_manual;
 
 static quad_own_t quad_own(void) { return quad_manual.mhz ? quad_manual : quad_fc; }
@@ -49,17 +52,24 @@ static bool quad_overlaps(quad_own_t own, unsigned mhz, unsigned width_mhz) {
     return own.mhz && mhz && quad_distance(own.mhz, mhz) * 2 < own.width + width_mhz;
 }
 
-/* Analog detection needs real video sync, which a digital link cannot fake, so the
- * analog sweep only skips the own channel itself. A wider skip would hide an analog
- * intruder right next to a digital own link. */
+static unsigned quad_max(unsigned a, unsigned b) { return a > b ? a : b; }
+
+/* Analog sweep. A digital own link cannot fake video sync, so only its centre is skipped
+ * (a wider skip would hide an analog intruder next to it). An own analog VTX leaks sync
+ * into neighbouring channels at close range, so it gets its configurable skip. */
 static bool quad_skip_analog_link(quad_own_t own, unsigned mhz) {
-    return own.mhz && quad_distance(own.mhz, mhz) <= QUAD_ANALOG_GUARD_MHZ;
+    return own.mhz && quad_distance(own.mhz, mhz) <= quad_max(own.skip, QUAD_ANALOG_GUARD_MHZ);
 }
 
 /* The wideband digital probe sees the whole own link, including an own analog FM carrier. */
 static bool quad_skip_digital_link(quad_own_t own, unsigned mhz) {
-    const unsigned guard = own.width / 2 > QUAD_ANALOG_GUARD_MHZ ? own.width / 2 : QUAD_ANALOG_GUARD_MHZ;
+    const unsigned guard = quad_max(quad_max(own.skip, own.width / 2), QUAD_ANALOG_GUARD_MHZ);
     return own.mhz && quad_distance(own.mhz, mhz) <= guard;
+}
+
+static quad_own_t quad_own_link(unsigned mhz, bool digital, unsigned width, unsigned skip) {
+    return (quad_own_t){mhz, width ? width : (digital ? QUAD_DIGITAL_WIDTH : QUAD_ANALOG_WIDTH), digital,
+                        skip ? skip : (digital ? QUAD_ANALOG_GUARD_MHZ : QUAD_OWN_ANALOG_SKIP_MHZ)};
 }
 
 static bool quad_skip_analog(unsigned mhz) { return quad_skip_analog_link(quad_own(), mhz); }
@@ -89,13 +99,19 @@ static void quad_lines(const quad_view_t *v, char out[4][17]) {
         quad_line(out[2], "DIG %s %u", v->digital_kind == SCOUT_RF_O4 ? "O4" :
                   v->digital_kind == SCOUT_RF_AVATAR ? "AVT" : "?", v->digital_mhz);
     else quad_line(out[2], "");
-    quad_line(out[3], "%s%s%s%.0u", v->elrs ? "ELRS " : "", v->dji ? "DJI " : "", v->rid ? "RID" : "",
-              v->rid > 9 ? 9 : v->rid);
+    char links[24];
+    snprintf(links, sizeof links, "%s%s%s%.0u", v->elrs ? "ELRS " : "", v->dji ? "DJI " : "", v->rid ? "RID" : "",
+             v->rid > 9 ? 9 : v->rid);
+    for (size_t n = strlen(links); n && links[n - 1] == ' '; ) links[--n] = '\0';
+    quad_line(out[3], "%s", links);
 }
 
 static void quad_selftest(void) {
-    const quad_own_t analog = {5806, QUAD_ANALOG_WIDTH, false}, digital = {5800, QUAD_DIGITAL_WIDTH, true};
+    const quad_own_t analog = quad_own_link(5806, false, 0, 0), digital = quad_own_link(5800, true, 0, 0);
     char l[4][17];
+    assert(analog.width == 20 && analog.skip == 30 && digital.width == 40 && digital.skip == 10);
+    quad_lines(&(quad_view_t){.own = analog, .elrs = true}, l);
+    assert(!strcmp(l[3], "ELRS"));
     quad_lines(&(quad_view_t){.own = analog}, l);
     assert(!strcmp(l[0], "RWR CLEAR") && !strcmp(l[1], " ") && !strcmp(l[3], " "));
     quad_lines(&(quad_view_t){0}, l);
@@ -109,16 +125,20 @@ static void quad_selftest(void) {
     assert(quad_overlaps(analog, 5825, 20) && !quad_overlaps(analog, 5826, 20));
     assert(quad_overlaps(digital, 5829, 20) && !quad_overlaps(digital, 5830, 20));
     assert(!quad_overlaps((quad_own_t){0}, 5800, 20));
-    /* Skips: analog sweep +-10 MHz always; digital probe +-10 analog, +-20 digital. */
+    /* Analog sweep: +-30 around an own analog VTX (or its set skip), +-10 around a digital one. */
+    assert(quad_skip_analog_link(analog, 5836) && !quad_skip_analog_link(analog, 5837));
     assert(quad_skip_analog_link(digital, 5810) && !quad_skip_analog_link(digital, 5811));
-    assert(quad_skip_digital_link(analog, 5816) && !quad_skip_digital_link(analog, 5817));
+    const quad_own_t narrow = quad_own_link(5806, false, 0, 15);
+    assert(quad_skip_analog_link(narrow, 5821) && !quad_skip_analog_link(narrow, 5822));
+    /* Digital probe: the wider of the skip and half the width; +-30 analog, +-20 digital. */
+    assert(quad_skip_digital_link(analog, 5776) && !quad_skip_digital_link(analog, 5775));
     assert(quad_skip_digital_link(digital, 5780) && !quad_skip_digital_link(digital, 5779));
     assert(!quad_skip_analog_link((quad_own_t){0}, 5800) && !quad_skip_digital_link((quad_own_t){0}, 5800));
     printf("RWR quad selftest OK\n");
 }
 
 static void quad_own_describe(char out[24], quad_own_t own) {
-    if (own.mhz) snprintf(out, 24, "%u %c%u", own.mhz, own.digital ? 'D' : 'A', own.width);
+    if (own.mhz) snprintf(out, 24, "%u %c%u skip%u", own.mhz, own.digital ? 'D' : 'A', own.width, own.skip);
     else strcpy(out, "none");
 }
 
@@ -142,10 +162,10 @@ static bool quad_own_save(void) {
     return err == ESP_OK;
 }
 
-/* USB console: RWR OWN <mhz> A | RWR OWN <mhz> D [width] | RWR OWN OFF | RWR OWN? */
+/* USB console: RWR OWN <mhz> A [skip] | RWR OWN <mhz> D [width] | RWR OWN OFF | RWR OWN? */
 static bool quad_command(const char *line) {
-    char answer[96], kind, extra, manual[24], fc[24], used[24];
-    unsigned mhz, width = 0;
+    char answer[120], kind, extra, manual[32], fc[32], used[32];
+    unsigned mhz, value = 0;
     if (!strcmp(line, "RWR OWN?")) {
         quad_own_describe(manual, quad_manual);
         quad_own_describe(fc, quad_fc);
@@ -160,14 +180,15 @@ static bool quad_command(const char *line) {
         return true;
     }
     if (strncmp(line, "RWR OWN ", 8)) return false;
-    const int fields = sscanf(line + 8, "%u %c %u %c", &mhz, &kind, &width, &extra);
+    const int fields = sscanf(line + 8, "%u %c %u %c", &mhz, &kind, &value, &extra);
     const bool digital = kind == 'D';
     if (fields < 2 || fields > 3 || mhz < 5300 || mhz > 5950 || (kind != 'A' && kind != 'D') ||
-        (fields == 3 && (!digital || width < 10 || width > 60))) {
-        reply("ERR own_args (RWR OWN <5300-5950> A | D [10-60] | OFF | ?)\n");
+        (fields == 3 && (value < 10 || value > 60))) {
+        reply("ERR own_args (RWR OWN <5300-5950> A [skip 10-60] | D [width 10-60] | OFF | ?)\n");
         return true;
     }
-    quad_manual = (quad_own_t){mhz, digital ? (fields == 3 ? width : QUAD_DIGITAL_WIDTH) : QUAD_ANALOG_WIDTH, digital};
+    if (fields < 3) value = 0;
+    quad_manual = quad_own_link(mhz, digital, digital ? value : 0, digital ? 0 : value);
     reply(quad_own_save() ? "OK\n" : "ERR own_save\n");
     return true;
 }
@@ -215,7 +236,7 @@ static void quad_msp_poll(int64_t now) {
         if (crc == frame[5 + size] && frame[4] == 88 && size >= 7) {
             /* Payload: type, band, channel, power, pitmode, freq (u16 LE), ... */
             const bool digital = frame[5] == QUAD_VTXDEV_MSP;
-            quad_fc = (quad_own_t){frame[10] | frame[11] << 8, digital ? QUAD_DIGITAL_WIDTH : QUAD_ANALOG_WIDTH, digital};
+            quad_fc = quad_own_link(frame[10] | frame[11] << 8, digital, 0, 0);
             vtx_at = now;
         }
         have = 0;

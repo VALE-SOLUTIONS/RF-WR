@@ -166,6 +166,9 @@ static void scout_rid_start(void) {
     if (scout_rid_wifi_saved) return;
     if (!scout_rid)
         scout_rid = heap_caps_calloc(1, sizeof(*scout_rid), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    /* Boards without PSRAM (NiceMCU C5 Mini): the ~200-byte state fits internal RAM. */
+    if (!scout_rid)
+        scout_rid = heap_caps_calloc(1, sizeof(*scout_rid), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
     if (!scout_rid) return;
     if (!scout_rid_inbox) scout_rid_inbox = xQueueCreate(12, sizeof(scout_rid_packet_t));
     if (!scout_rid_inbox || esp_wifi_get_promiscuous_filter(&scout_rid_saved_filter) ||

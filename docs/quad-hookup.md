@@ -13,6 +13,20 @@ The XIAO only talks to the flight controller. It never connects to the VTX.
 
 The firmware and the XIAO wiring are the same on every quad. Only the FC setup differs.
 
+## Detection inherited from FPV Scout
+
+The detectors are FPV Scout's, unchanged (checked 2026-11-27 against FPV-Scout `fc0ea99`):
+
+- **Source:** `scout_video.h`, `fpv_detect.h`, `scout_digital.h`, the capture/DSP headers and the whole Rust core (`rust-scout/`) are byte-identical. The quad changes add two own-link filter conditions and the OSD output in `cyd_ui.h`, plus a no-PSRAM fallback in `scout_remote_id.h`.
+- **Build:** the Rust core is linked, Bluetooth (NimBLE observer, extended scan) is on, and all detector entry points are in `fpv_scout.elf`.
+
+| Detector | FPV Scout method | Seen live on the XIAO quad build |
+|---|---|---|
+| Analog video | Sweep of 48 A/B/E/F/R/L presets, video-sync evidence, candidate comparison | Yes: own VTX on R3, plus its bleed into neighbouring channels |
+| Digital video | Wideband shape + shifted-LO check, O4/Avatar timing (Rust) | Yes: `DIG ? 5683`, from the own analog VTX's bleed |
+| Control links | ELRS LoRa chirps, DJI-like 2.4 GHz activity (Rust) | Yes: `ELRS`, the own radio link |
+| Remote ID | Wi-Fi beacon/NAN and Bluetooth LE decoding (Rust) | The listening window runs every pass; no broadcast nearby, so no decode yet (FPV Scout decoded live BLE Remote ID on the CYD in 1.15.1) |
+
 ## XIAO wiring (all quads)
 
 | XIAO | FC |
@@ -68,7 +82,8 @@ Set it on the USB console (any serial terminal at 115200, lines end with a newli
 
 | Command | Meaning |
 |---|---|
-| `RWR OWN 5806 A` | Analog own link on 5806 MHz (20 MHz wide) |
+| `RWR OWN 5806 A` | Analog own link on 5806 MHz (20 MHz wide), analog sweep skips ±30 MHz |
+| `RWR OWN 5806 A 15` | Same, skipping only ±15 MHz (10–60), once the antennas are well separated |
 | `RWR OWN 5795 D` | Digital own link on 5795 MHz, 40 MHz wide |
 | `RWR OWN 5795 D 20` | Digital own link, 20 MHz wide (10–60) |
 | `RWR OWN OFF` | Clear the manual setting and use the FC again |
@@ -78,7 +93,8 @@ Use the manual setting for DJI O3/O4 (the FC doesn't get their channel) and for 
 
 What the own link does:
 
-- **Analog sweep:** skips ±10 MHz around the own frequency, for both link types. Analog detection needs real video sync, which a digital link cannot fake, so a wider skip would only hide a real analog intruder next to your digital channel.
+- **Analog sweep, digital own link:** skips ±10 MHz. Analog detection needs real video sync, which a digital link cannot fake, so a wider skip would only hide a real analog intruder next to your digital channel.
+- **Analog sweep, analog own link:** skips ±30 MHz by default, adjustable from 10 to 60 MHz. An own analog VTX a few centimetres from the C5 still shows video sync with the C5 tuned to neighbouring channels. An intruder inside the skip can't be told apart from your own VTX, so it isn't reported.
 - **Digital probe:** skips half the own link's width (at least ±10 MHz; ±20 MHz for a 40 MHz digital link). This is the detector your own link actually trips, including an analog own VTX's FM carrier.
 - **Overlap warning:** fires when a contact's band touches the own link's band, using both widths. For example, an analog contact within 30 MHz of a 40 MHz digital own link.
 
@@ -96,14 +112,16 @@ What the own link does:
 - **Own digital link reported as a contact:** fixed in firmware by the width-aware skip, but not yet tested against a real digital VTX. If line 3 still shows your own link, widen it (`RWR OWN <mhz> D 60`) and report it.
 - **Flashing:** connecting esptool to the running app can fail with "Write timeout" and leave the USB port refusing writes. Hold BOOT, tap RESET, release BOOT, then flash with `--after watchdog-reset`. A reset from the RTS line drops the C5 back into download mode.
 - **Stuck after RESET:** a plain RESET can also come up in ROM download mode. The USB port accepts writes, but nothing answers and the OSD stops updating. To boot the app without touching the board, run `python -m esptool --chip esp32c5 -p COMx --before no-reset --after watchdog-reset chip-id`.
-- **Desensing on 5.8 GHz:** your own VTX, analog or digital, transmits close to the C5 antenna and will make it less sensitive across 5.8 GHz. How much is unmeasured. Keep the antennas as far apart as the frame allows.
+- **Own VTX overloads the C5 (measured on the bench, 2026-11-27).** The setup: SKYSTARS F7 HD PRO, analog VTX on R3 5732 MHz, XIAO a few cm away. With the VTX on, the XIAO reported analog video on 5705, 5745 and 5780 MHz and "digital" activity on 5683 MHz, up to ±49 MHz from the own channel. With the battery unplugged it reported none in 2.5 minutes. The ±30 MHz skip removes the nearest hits but not the ones ±48 MHz out. Before trusting 5.8 GHz contacts in flight: separate the antennas as far as the frame allows, and bench-test with the VTX at its lowest power or in pit mode.
+- **Power from the FC's 5V on USB:** with the XIAO's 5V wired to the FC and the FC powered only by USB, the FC failed USB enumeration (error 43). Power the XIAO from a 5V pad that is only live on battery, or plug in the battery (props off) whenever the FC is on USB.
+- **Own control link:** your own ELRS radio and receiver show up as `ELRS` on line 4. The own-link setting only covers video so far.
 - **Scan time:** the C5 has one radio. A full analog, digital, control and Remote ID pass takes about 8 s on the bench.
 
 ## Plan
 
 1. **Wider own-link skip on digital quads.** Done in firmware. The digital probe skips half the own link's width. The analog sweep deliberately keeps ±10 MHz (see [Own link](#own-link)). The boot self-check covers the boundaries, but it has not been tested against a real digital VTX.
 2. **Manual own channel.** Done and checked on the XIAO: `RWR OWN ...` on the USB console sets, queries and rejects bad input, and OSD line 1 follows it straight away. The setting is stored in NVS, survives a reboot and overrides the FC.
-3. **Bench test on a real FC.** Confirm the four messages show in the OSD, survive an FC reboot, and that line 1 changes from `NOVTX` to `RWR CLEAR` once the FC reports the VTX frequency.
+3. **Bench test on a real FC.** In progress (2026-11-27, SKYSTARS F7 HD PRO, Betaflight 2026.6.2): MSP on UART4, Custom message 1–4 placed at rows 11–12 and saved, XIAO sending. Not yet confirmed in goggles. Confirm the four messages show in the OSD, survive an FC reboot, and that line 1 changes from `NOVTX` to `RWR CLEAR` once the FC reports the VTX frequency.
 4. **Analog quad test.** Check `MSP_VTX_CONFIG` with SmartAudio wired and with a button-set VTX plus manual band and channel.
 5. **Digital quad test.** Run DisplayPort and the XIAO on separate UARTs. Check whether the own link still shows on line 3 after steps 1 and 2.
 6. **Desense measurement.** With the quad's VTX on and off, compare what the XIAO detects from a second transmitter at a fixed distance. Try antenna spacing and orientation.

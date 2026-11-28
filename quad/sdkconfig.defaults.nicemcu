@@ -1,0 +1,7 @@
+# RF-WR quad on the NiceMCU ESP32-C5 Mini (ESP32-C5HF4: 4 MB in-package flash, no PSRAM).
+# Layer after ...;sdkconfig.defaults.quad. MSP stays on GPIO11/12, the header's TX/RX pins.
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+# CONFIG_SPIRAM is not set
+# The Bluetooth host must live in internal RAM without PSRAM.
+# CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_EXTERNAL is not set
+CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_INTERNAL=y
