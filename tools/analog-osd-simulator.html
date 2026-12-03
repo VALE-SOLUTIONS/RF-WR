@@ -47,14 +47,16 @@ button{cursor:pointer}button:hover{border-color:var(--green)}button[aria-pressed
 <p class="note section">What the OSD can do: four text fields (Betaflight custom messages 1–4), up to 16 characters each, uppercase letters, digits and basic punctuation. Each field's position is set once on the flight controller. Fields can't blink by themselves; a blinking line here means the C5 Mini switches the text on and off. All RF, flight data and scenery on this page are simulated unless the live connection is on.</p>
 </section>
 <aside class="panel" aria-label="Simulated signal controls"><h2>Try a situation</h2><div class="scenarios">
-<button data-scene="clear">Clear band</button><button data-scene="analog">Analog video</button><button data-scene="digital">Digital video</button><button data-scene="links">RC links + Remote ID</button><button data-scene="busy">Everything at once</button><button data-scene="overlap">On our channel</button></div>
-<div class="section"><h2>Our video link</h2><label class="check"><input id="own-known" type="checkbox" checked>Own channel known</label>
+<button data-scene="clear">Clear band</button><button data-scene="analog">Analog video</button><button data-scene="digital">Digital video</button><button data-scene="links">RC links + Remote ID</button><button data-scene="busy">Everything at once</button><button data-scene="overlap">On our channel</button><button data-scene="adjacent">Next channel over</button></div>
+<div class="section"><h2>Our video link</h2><label class="check"><input id="own-known" type="checkbox" checked>Own channel known</label><button id="power-up" title="Version 5: the Mini registers the overwhelmingly strong signal as our own VTX">Power up (zeroing)</button>
 <div class="pair"><label class="field">Frequency / MHz<input id="own-mhz" type="number" min="5300" max="5950" value="5806"></label><label class="field">Link type<select id="own-type"><option value="analog">Analog</option><option value="digital">Digital</option></select></label></div></div>
 <div class="section"><h2>Signals around you</h2>
 <label class="check"><input id="analog" type="checkbox">Analog video</label>
 <div class="pair"><label class="field">Channel<input id="analog-name" type="text" value="A1" maxlength="2"></label><label class="field">MHz<input id="analog-mhz" type="number" min="5300" max="5950" value="5865"></label></div>
+<label class="field">Analog strength (version 5 bars) <output id="analog-bars-value">2</output><input id="analog-bars" type="range" min="1" max="4" value="2"></label>
 <label class="check"><input id="digital" type="checkbox">Digital video</label>
 <div class="pair"><label class="field">MHz<input id="digital-mhz" type="number" min="5362" max="5945" value="5705"></label><label class="field">Type<select id="digital-kind"><option value="?">Unknown</option><option value="O4" selected>Likely O4</option><option value="AVT">Likely Avatar</option></select></label></div>
+<label class="field">Digital strength (version 5 bars) <output id="digital-bars-value">2</output><input id="digital-bars" type="range" min="1" max="4" value="2"></label>
 <label class="check"><input id="elrs" type="checkbox">ELRS-like RC link</label><label class="check"><input id="dji" type="checkbox">DJI-like RC link</label>
 <label class="field">Remote ID reports <output id="rid-value">0</output><input id="rid" type="range" min="0" max="9" value="0"></label></div>
 <div class="section"><p class="note">As in the firmware, signals close to our own channel are hidden first (analog own link: ±30 MHz; digital own link: ±10 MHz for analog hits). A hit that still overlaps our channel raises the overlap warning, so that warning can only appear with a digital own link.</p></div>
@@ -70,15 +72,25 @@ function simState(){
  const own=$('own-known').checked?{mhz:+$('own-mhz').value,digital:$('own-type').value==='digital'}:null;
  const skip=own?(own.digital?10:30):0,width=own?(own.digital?40:20):0;
  const overlap=(f,w)=>own&&Math.abs(own.mhz-f)*2<width+w;
- let analog=$('analog').checked?{name:$('analog-name').value.toUpperCase().slice(0,2)||'?',mhz:+$('analog-mhz').value}:null;
- let digital=$('digital').checked?{kind:$('digital-kind').value,mhz:+$('digital-mhz').value}:null;
+ let analog=$('analog').checked?{name:$('analog-name').value.toUpperCase().slice(0,2)||'?',mhz:+$('analog-mhz').value,bars:+$('analog-bars').value}:null;
+ let digital=$('digital').checked?{kind:$('digital-kind').value,mhz:+$('digital-mhz').value,bars:+$('digital-bars').value}:null;
  if(analog&&own&&Math.abs(own.mhz-analog.mhz)<=Math.max(skip,10))analog=null;
  if(digital&&own&&Math.abs(own.mhz-digital.mhz)<=Math.max(skip,width/2,10))digital=null;
  const hazard=!!(analog&&overlap(analog.mhz,20)||digital&&overlap(digital.mhz,20));
  return finish({own,analog,digital,elrs:$('elrs').checked,dji:$('dji').checked,rid:+$('rid').value,hazard,overlapMHz:own?own.mhz:0});
 }
-function finish(s){s.contacts=(s.analog?1:0)+(s.digital?1:0)+(s.elrs?1:0)+(s.dji?1:0)+s.rid;return s}
+function finish(s){s.contacts=(s.analog?1:0)+(s.digital?1:0)+(s.elrs?1:0)+(s.dji?1:0)+s.rid;
+ // Version 5: the next channel over (outside the hidden zone, within 45 MHz) can still break up our video.
+ for(const h of [s.analog,s.digital])if(h&&s.own)h.adj=Math.abs(s.own.mhz-h.mhz)<=ADJ_MHZ;
+ return s}
 
+/* ---- Version 5 (threat list v2) helpers: channel names, adjacency, power-up zeroing, first-seen blink ---- */
+const ADJ_MHZ=45,ZERO_MS=4000,NEW_MS=3000;
+const BANDS={R:[5658,5695,5732,5769,5806,5843,5880,5917],A:[5865,5845,5825,5805,5785,5765,5745,5725],B:[5733,5752,5771,5790,5809,5828,5847,5866],E:[5705,5685,5665,5645,5885,5905,5925,5945],F:[5740,5760,5780,5800,5820,5840,5860,5880]};
+function chName(mhz){let best='?',d=1e9;for(const b of 'RAFBE')BANDS[b].forEach((f,i)=>{const e=Math.abs(f-mhz);if(e<d){d=e;best=b+(i+1)}});return d<=3?best:'?'}
+let zeroAt=null;const firstSeen=new Map();
+function newBlink(key,now){if(!key)return false;if(!firstSeen.has(key))firstSeen.set(key,now);return now-firstSeen.get(key)<NEW_MS}
+function forgetGone(list){const keys=new Set(list.map(f=>f.key).filter(Boolean));for(const k of firstSeen.keys())if(!keys.has(k))firstSeen.delete(k)}
 /* ---- Layout versions. Each returns up to four fields {text,x,y,blink,center,right}. Negative y counts from the bottom. ---- */
 const ctl=s=>[s.elrs?'ELRS':'',s.dji?'DJI':''].filter(Boolean).join(' ');
 const VARIANTS=[
@@ -110,7 +122,21 @@ const VARIANTS=[
    {text:s.digital?'DIG '+s.digital.mhz:'',y:4,right:true},
    {text:ctl(s)?'RC '+ctl(s):'',x:1,y:-3},
    {text:s.rid?'RID '+s.rid:'',y:-3,right:true}]},
- {id:'alert',name:'5 · Alert only',
+ {id:'v6',name:'5 · Threat list v2 (proposed)',
+  desc:'<b>Quiet until something matters.</b> Power-up zeroing registers the overwhelmingly strong signal as our own VTX. A new contact blinks for 3 s, then holds steady. A signal on the next channel over (within 45 MHz) blinks as <b>ADJ</b> on top for as long as it is there. Bars show relative strength (more = stronger or closer), not distance. Nothing shows when the band is clear.',
+  need:'Needs firmware: power-up zeroing, strength levels, the adjacent check, first-seen blink and a blank clear state. FC: same positions as version 3. Limit: anything on our own channel stays hidden, though it can still interfere.',
+  fields:(s,now)=>{
+   if(zeroAt!==null&&now-zeroAt<ZERO_MS)return [{text:'RWR ZEROING',x:1,y:4,blink:true}];
+   if(zeroAt!==null&&now-zeroAt<ZERO_MS+3000)return [{text:s.own?'OWN '+chName(s.own.mhz)+' '+s.own.mhz+' OK':'OWN NOT FOUND',x:1,y:4}];
+   const bars=h=>h.bars?' '+'#'.repeat(h.bars):'',rows=[];
+   const kind=k=>k==='AVT'?'AV':k;
+   for(const h of [s.analog,s.digital])if(h&&h.adj)rows.push({text:'ADJ '+(h.name||kind(h.kind))+' '+h.mhz+bars(h),blink:true});
+   if(s.analog&&!s.analog.adj)rows.push({text:'ANA '+s.analog.name+' '+s.analog.mhz+bars(s.analog),key:'A'+s.analog.mhz});
+   if(s.digital&&!s.digital.adj)rows.push({text:'DIG '+kind(s.digital.kind)+' '+s.digital.mhz+bars(s.digital),key:'D'+s.digital.mhz});
+   if(ctl(s))rows.push({text:'RC '+ctl(s),key:'C'+ctl(s)});
+   if(s.rid)rows.push({text:'RID '+Math.min(s.rid,9)+' REPORT'+(s.rid>1?'S':''),key:'R'});
+   return rows.slice(0,4).map((r,i)=>({...r,blink:r.blink||newBlink(r.key,now),x:1,y:4+i}))}},
+ {id:'alert',name:'6 · Alert only',
   desc:'<b>Silent until something appears.</b> Then one line in the upper centre names the most urgent signal, blinking for video, with a count of the rest underneath.',need:'Needs: priority and blink logic in the firmware; fields 1–2 moved to the centre on the FC.',
   fields:s=>{const top=s.hazard?{t:'!! OVERLAP '+s.overlapMHz+' !!',b:true}:s.analog?{t:'! ANALOG '+s.analog.mhz+' !',b:true}:s.digital?{t:'! DIGITAL '+s.digital.mhz+' !',b:true}:ctl(s)?{t:'RC LINK '+ctl(s)}:s.rid?{t:'REMOTE ID X'+s.rid}:null;
    const more=top?s.contacts-1:0;
@@ -136,7 +162,7 @@ function place(f,rows){
 function fields(){const s=live?liveState():simState(),rows=+$('system').value;
  // Live + firmware layout: the Mini's four lines exactly as sent (its own blink included).
  if(live&&variant.fw)return {s,list:liveLines.map((text,i)=>place({text,x:1,y:4+i},rows))};
- return {s,list:variant.fields(s).map(f=>place(f,rows))}}
+ const now=performance.now(),list=variant.fields(s,now);forgetGone(list);return {s,list:list.map(f=>place(f,rows))}}
 
 function update(){
  const {s,list}=fields();
@@ -145,7 +171,7 @@ function update(){
  $('readouts').innerHTML=[0,1,2,3].map(i=>{const f=list[i],t=f?f.text.trim():'',ok=SAFE.test(f?f.text:'');
   return `<div class="readout"><small>CUSTOM MESSAGE ${i+1}</small><code class="${ok?'':'bad'}">${t||'—'}</code><em>${t?t.length+' / 16 · column '+f.x+', row '+f.y+(f.blink?' · blinks':''):'blank (a space is sent)'}${ok?'':' · unsafe character'}</em></div>`}).join('');
  $('status').textContent=live?'LIVE from C5 Mini · '+(liveScan||'waiting for status')+(liveOwn?' · own '+liveOwn:' · own channel not set'):s.hazard?'Signal overlapping our channel':s.contacts?s.contacts+' contact'+(s.contacts===1?'':'s'):'Clear band';
- $('status').dataset.caution=s.hazard;$('rid-value').textContent=$('rid').value;
+ $('status').dataset.caution=s.hazard;$('rid-value').textContent=$('rid').value;$('analog-bars-value').textContent=$('analog-bars').value;$('digital-bars-value').textContent=$('digital-bars').value;
  $('screen-info').textContent=($('system').value==='13'?'NTSC':'PAL')+' / 30 × '+$('system').value+' CHARACTERS';
  $('view').setAttribute('aria-label','Simulated analog OSD, '+variant.name+'. '+(list.map(f=>f.text.trim()).filter(Boolean).join('; ')||'no RF-WR text'));
  draw(performance.now());
@@ -181,16 +207,17 @@ function draw(now){
 function scene(name){
  $('own-known').checked=true;$('own-mhz').value=5806;$('own-type').value='analog';
  for(const id of ['analog','digital','elrs','dji'])$(id).checked=false;$('rid').value=0;
- $('analog-name').value='A1';$('analog-mhz').value=5865;$('digital-mhz').value=5705;$('digital-kind').value='O4';
+ $('analog-name').value='A1';$('analog-mhz').value=5865;$('analog-bars').value=2;$('digital-bars').value=2;$('digital-mhz').value=5705;$('digital-kind').value='O4';
  if(name==='analog'||name==='busy')$('analog').checked=true;
  if(name==='digital'||name==='busy')$('digital').checked=true;
  if(name==='links'||name==='busy'){$('elrs').checked=true;$('rid').value=name==='busy'?3:2}
  if(name==='links')$('dji').checked=true;
+ if(name==='adjacent'){$('analog').checked=true;$('analog-name').value='R4';$('analog-mhz').value=5769;$('analog-bars').value=3}
  if(name==='overlap'){$('own-type').value='digital';$('own-mhz').value=5800;$('analog').checked=true;$('analog-name').value='F5';$('analog-mhz').value=5820}
  document.querySelectorAll('[data-scene]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.scene===name)));
  update();
 }
-const demo=['clear','analog','digital','links','busy','overlap'];let cycleTimer=null,cycleIndex=0;
+const demo=['clear','analog','digital','links','busy','adjacent'];let cycleTimer=null,cycleIndex=0;
 function stopCycle(){clearInterval(cycleTimer);cycleTimer=null;$('cycle').textContent='Play signal demo';$('cycle').setAttribute('aria-pressed','false')}
 $('cycle').addEventListener('click',()=>{if(live)return;if(cycleTimer){stopCycle();return}cycleIndex=0;scene(demo[0]);cycleTimer=setInterval(()=>scene(demo[++cycleIndex%demo.length]),3500);$('cycle').textContent='Pause signal demo';$('cycle').setAttribute('aria-pressed','true')});
 document.querySelectorAll('[data-scene]').forEach(b=>b.addEventListener('click',()=>{if(live)return;stopCycle();scene(b.dataset.scene)}));
@@ -221,8 +248,9 @@ async function connectLive(){
   $('live').textContent='Connect C5 (live)';$('live').setAttribute('aria-pressed','false');$('mode-pill').textContent='OFFLINE PREVIEW / SIMULATED RF';update()}
 }
 $('live').addEventListener('click',connectLive);
+$('power-up').addEventListener('click',()=>{if(live)return;zeroAt=performance.now();firstSeen.clear();variant=VARIANTS.find(v=>v.id==='v6');update()});
 
 let painted=0;function animate(now){if(now-painted>80){draw(now);painted=now}requestAnimationFrame(animate)}
 scene('busy');requestAnimationFrame(animate);
-window.rfwrOsd={VARIANTS,simState,liveState,liveLine,fields,place,SAFE,scene,setVariant:id=>{variant=VARIANTS.find(v=>v.id===id);update()}};
+window.rfwrOsd={chName,powerUp:()=>{zeroAt=performance.now()},resetZero:()=>{zeroAt=null},VARIANTS,simState,liveState,liveLine,fields,place,SAFE,scene,setVariant:id=>{variant=VARIANTS.find(v=>v.id===id);update()}};
 </script></body></html>
