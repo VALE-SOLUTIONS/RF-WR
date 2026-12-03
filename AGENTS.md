@@ -34,7 +34,7 @@ Docs: `README.md`, `docs/quad-hookup.md` (wiring, Betaflight setup, own-link rul
 - **XIAO ESP32-C5** (ESP32-C5HR8, 8 MB flash, 8 MB PSRAM), COM34, MAC `10:bd:a3:cd:c9:f4`. Runs the `quad/` build.
   - MSP UART1: **D6 = GPIO11 = TX**, **D7 = GPIO12 = RX**, 115200.
   - Leave D0, D1, D8, D9, D10 unconnected: FPV Scout's PARLIO capture drives GPIO 0, 1, 3, 4, 5, 8, 9, 10 as outputs.
-- **NiceMCU ESP32-C5 Mini** (ESP32-C5HF4, 4 MB flash, **no PSRAM**; header TX/RX = GPIO11/12; VIN = 5 V; user LED IO23). Config `quad/sdkconfig.defaults.nicemcu` plus an internal-RAM fallback for the Remote ID state exist, but this variant has **never been built or tested**. The open question is whether NimBLE + scanner fit in 384 KB SRAM. Test it on the XIAO with PSRAM off first (same die).
+- **NiceMCU ESP32-C5 Mini** (ESP32-C5HF4, 4 MB flash, **no PSRAM**; header TX/RX = GPIO11/12; VIN = 5 V; user LED IO23). Config `quad/sdkconfig.defaults.nicemcu` plus an internal-RAM fallback for the Remote ID state exist, and this variant was **built, flashed and USB-bench-tested on 2026-11-28**. It needs `CONFIG_CYD_C5_BAND_LINES=1` to avoid BSS overlapping the RF dump bank. Scan passes advance with zero reported capture errors; FC injection and controlled RF detection remain unverified. See `docs/nicemcu-bringup.md`.
 - **FC: SKYSTARS F7 HD PRO** (STM32F722), Betaflight **2026.6.2**, USB VID 0483 (was COM36). Analog setup: `osd_displayport_device = MAX7456`, SmartAudio VTX on UART6, VTX on **R3 5732 MHz**.
   - Serial (saved): `VCP` MSP · `UART1` 64 (serial RX) · `UART2` 1 (MSP, the user's SpeedyBee Bluetooth, **keep**) · `UART3` 1024 (ESC telemetry) · `UART4` 1 (MSP for the XIAO, enabled this session) · `UART5` 0 · `UART6` 2048 (SmartAudio).
   - UART4 pins: TX4 = A00, RX4 = A01.
@@ -87,5 +87,5 @@ Docs: `README.md`, `docs/quad-hookup.md` (wiring, Betaflight setup, own-link rul
 3. **Own VTX overloads the C5.** On the bench (VTX a few cm from the XIAO) the XIAO reported "analog video" up to ±49 MHz from 5732 and "digital" at 5683. With the battery out it reported none. The ±30 skip only removes the nearest hits. Needs antenna separation / lowest VTX power testing; widening the skip further blinds the band.
 4. **Own ELRS** radio link always shows as `ELRS` on line 4 (own-link covers video only).
 5. **Remote ID** listening runs every pass but hasn't decoded a broadcast here (none nearby). FPV Scout decoded live BLE Remote ID on the CYD in 1.15.1.
-6. **NiceMCU build** is untested (see Hardware).
+6. **NiceMCU build** passes USB bench checks; verify the actual FC/OSD link next (see `docs/nicemcu-bringup.md`). The user now intends UART5, not the historical UART4 setup.
 7. Plan steps 3–7 in `docs/quad-hookup.md` (FC bench, analog/digital quad tests, desense measurement, first flight).

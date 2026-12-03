@@ -1,0 +1,163 @@
+<!doctype html>
+<!-- RF-WR analog preview; GPL-3.0-only. Text behavior adapted from RF-WR/FPV Scout scout_quad.h. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>RF-WR · Analog OSD Preview</title>
+<style>
+:root{color-scheme:dark;--bg:#101413;--panel:#19201d;--line:#344139;--green:#b7d99b;--muted:#99aba0;--amber:#e9bf7c;font:15px/1.5 system-ui,sans-serif;color:#e7eee6;background:var(--bg)}*{box-sizing:border-box}body{margin:0}main{max-width:1400px;margin:auto;padding:32px 28px}header{display:flex;align-items:end;justify-content:space-between;gap:16px;border-bottom:1px solid var(--line);padding-bottom:22px;margin-bottom:20px}.eyebrow{font:11px ui-monospace,monospace;text-transform:uppercase;letter-spacing:.19em;color:var(--green)}h1{font-size:clamp(29px,4vw,46px);letter-spacing:-.045em;line-height:1.1;margin:10px 0}h2{font-size:15px;margin:0 0 12px}p{margin:0}.muted,small{color:var(--muted)}.pill{font:11px ui-monospace,monospace;border:1px solid #586945;padding:5px 8px;color:var(--green);white-space:nowrap}.layout{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:20px;align-items:start}.toolbar{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:10px}.toolbar span{font:11px ui-monospace,monospace;color:var(--muted)}.actions{display:flex;gap:6px;flex-wrap:wrap}button,select,input{font:inherit}button,select,input[type=number]{background:#222c25;color:#e7eee6;border:1px solid #445343;border-radius:5px;min-height:35px;padding:5px 9px}button{cursor:pointer}button:hover{border-color:var(--green)}button[aria-pressed=true]{background:#35462b;border-color:var(--green);color:#d9efc6}:focus-visible{outline:2px solid var(--green);outline-offset:3px}button:disabled{opacity:.5;cursor:default}.video{position:relative;aspect-ratio:4/3;overflow:hidden;border:1px solid #526451;border-radius:7px;background:#111}canvas{display:block;width:100%;height:100%}.sim-tag{position:absolute;right:12px;bottom:7px;color:#dce7d7a0;font:9px ui-monospace,monospace;pointer-events:none;text-shadow:0 1px 2px #000}.caption{display:flex;justify-content:space-between;gap:10px;margin:10px 0 18px;font:11px ui-monospace,monospace;color:var(--muted)}.panel{padding:17px;background:var(--panel);border:1px solid var(--line);border-radius:7px}.scenarios{display:grid;grid-template-columns:1fr 1fr;gap:6px}.scenarios button{font-size:12px;text-align:left}.section{border-top:1px solid var(--line);margin-top:17px;padding-top:14px}.field{display:grid;gap:5px;margin:10px 0;font-size:12px;color:#b8c8b5}.field select,.field input[type=number]{width:100%}.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}.check{display:flex;gap:8px;align-items:center;margin:9px 0;font-size:13px}input{accent-color:var(--green)}input[type=range]{width:100%}.note{font-size:12px;color:var(--muted);line-height:1.6}.readouts{display:grid;grid-template-columns:1fr 1fr;gap:8px}.readout{padding:11px 13px;border:1px solid var(--line);background:#171e19;border-radius:5px;min-width:0}.readout small{display:block;font-size:10px;margin-bottom:5px}.readout code{color:var(--green);font-size:14px;white-space:pre}.readout em{font:10px ui-monospace,monospace;color:var(--muted);display:block;margin-top:5px}.status{color:var(--green);font:12px/1.6 ui-monospace,monospace;margin-bottom:12px}.status[data-caution=true]{color:var(--amber)}.footer{font-size:12px;color:var(--muted);margin-top:16px}#cycle{font-size:12px}.screen-controls{display:flex;gap:10px;flex-wrap:wrap;font-size:11px}.screen-controls select{font-size:11px;min-height:30px}.screen-controls label{display:flex;align-items:center;gap:6px}#filter-note{font-size:11px;margin-top:9px;color:var(--amber)}[hidden]{display:none!important}@media(max-width:950px){.layout{grid-template-columns:1fr}.panel{max-width:none}.scenarios{grid-template-columns:repeat(3,1fr)}header{align-items:start}.toolbar{flex-wrap:wrap}}@media(max-width:520px){main{padding:20px 12px}header{flex-direction:column;gap:10px}.scenarios{grid-template-columns:1fr 1fr}.readouts{grid-template-columns:1fr}.toolbar span{font-size:9px}.readout code{font-size:14px}.caption{flex-direction:column;gap:4px}}
+</style></head><body><main>
+<header><div><p class="eyebrow">RF-WR / NiceMCU C5 Mini</p><h1>What you’ll see in the goggles.</h1><p class="muted">Analog video with Betaflight’s four custom-message fields.</p></div><span class="pill">OFFLINE PREVIEW / SIMULATED RF</span></header>
+<div class="layout"><section aria-label="Analog OSD preview">
+<div class="toolbar"><span id="style-label">01 / GRAPHICAL WARNING CONCEPT</span><button id="cycle" aria-pressed="false">Play signal demo</button></div>
+<div class="video"><canvas id="view" width="900" height="675" role="img" aria-label="Illustrated analog FPV view with simulated Betaflight OSD"></canvas><span class="sim-tag">ILLUSTRATED VIDEO · SIMULATED DATA</span></div>
+<div class="caption"><span id="screen-info">NTSC / 30 × 13 CHARACTERS</span><span>White text + black outline · approximate font</span></div>
+<div id="status" class="status" role="status" aria-live="polite"></div>
+<div id="readouts" class="readouts"></div>
+<p id="filter-note"></p>
+<div class="panel section"><h2>Screen setup</h2><div class="screen-controls">
+<label>Warning style <select id="warning-style"><option value="graphic">Graphical concept</option><option value="text">Flashed firmware text</option></select></label>
+<label>Video system <select id="system"><option value="13">NTSC · 30 × 13</option><option value="16">PAL · 30 × 16</option></select></label>
+<label>Text layout <select id="layout"><option value="saved">Existing FC positions</option><option value="stacked">Four stacked rows (preview)</option></select></label>
+</div><div class="actions"><label class="check"><input id="pulse" type="checkbox" checked>Pulse warning cues</label><label class="check"><input id="grid" type="checkbox">Character grid</label><label class="check"><input id="outline" type="checkbox">Highlight RF-WR fields</label><label class="check"><input id="base" type="checkbox" checked>Example flight telemetry</label><label class="check"><input id="mono" type="checkbox">Grayscale camera</label></div>
+<p id="graphic-note" class="note">The RF receiver scope and status panel sit at the sides, with the center kept clear. Scope positions are fixed signal categories, not emitter bearings or distances. This is a proposed graphical layout; the Mini still sends the four text fields listed below.</p>
+<p class="note">Screen controls change this preview only. They do not change the FC or flashed firmware. The existing layout uses columns 1 / 17 at rows 11 / 12, numbered from zero.</p></div>
+<p class="footer">Text mode previews the flashed firmware; graphical mode shows the proposed side instruments. All signals, flight telemetry and scenery here are simulated. Actual RF scanning takes several seconds; these controls update the preview immediately.</p>
+</section><aside class="panel" aria-label="Simulated signal controls"><h2>Try a situation</h2><div class="scenarios">
+<button data-scene="clear">Clear band</button><button data-scene="analog">Analog video</button><button data-scene="digital">Digital candidate</button><button data-scene="links">Control + Remote ID</button><button data-scene="overlap">RF overlap</button><button data-scene="novtx">Own channel unknown</button></div>
+<div class="section"><h2>Our video link</h2><label class="check"><input id="own-known" type="checkbox" checked>Own channel known</label><div class="pair"><label class="field">Frequency / MHz<input id="own-mhz" type="number" min="5300" max="5950" value="5732"></label><label class="field">Link type<select id="own-type"><option value="analog">Analog</option><option value="digital">Digital</option></select></label></div>
+<label class="field">Own-link skip radius<select id="own-skip"><option value="10">±10 MHz</option><option value="15">±15 MHz</option><option value="30" selected>±30 MHz (analog default)</option><option value="60">±60 MHz</option></select></label></div>
+<div class="section"><h2>Simulated observations</h2><label class="check"><input id="analog" type="checkbox" checked>Analog video · A1 / 5865 MHz</label><label class="check"><input id="digital" type="checkbox" checked>Digital video candidate</label>
+<div class="pair"><label class="field">Candidate / MHz<input id="digital-mhz" type="number" min="5362" max="5945" value="5795"></label><label class="field">Waveform hypothesis<select id="digital-kind"><option value="1">Unknown</option><option value="2" selected>Likely O4</option><option value="3">Likely Avatar</option></select></label></div>
+<label class="field">Candidate bandwidth<select id="digital-width"><option value="20" selected>20 MHz</option><option value="40">40 MHz</option><option value="60">60 MHz</option></select></label>
+<label class="check"><input id="elrs" type="checkbox" checked>ELRS-like control link</label><label class="check"><input id="dji" type="checkbox">DJI-like control link</label><label class="field">Recent Remote ID reports <output id="rid-value">2</output><input id="rid" type="range" min="0" max="12" value="2"></label></div>
+<div class="section"><p class="note">Own-link filtering follows the firmware: detections near your configured channel are omitted. That can hide another signal in the same region. A contact count is not a count of aircraft.</p></div>
+</aside></div></main><script>
+'use strict';
+const $=id=>document.getElementById(id);
+const fieldNames=['Summary / warning','Analog video','Digital candidate','Control links / Remote ID'];
+const savedPositions=[[1,11],[1,12],[17,12],[17,11]];
+let currentLines=[],currentResult=null,cycleTimer=null,cycleIndex=0;
+const demoScenes=['clear','analog','digital','links','overlap','novtx'];
+const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+function model(input){
+ const own={mhz:input.known?input.mhz:0,width:input.type==='digital'?40:20,skip:input.skip};
+ const distance=f=>Math.abs(own.mhz-f);
+ const analog=input.analog&&!(own.mhz&&distance(5865)<=Math.max(own.skip,10));
+ const digital=input.digital&&!(own.mhz&&distance(input.digitalMHz)<=Math.max(own.skip,own.width/2,10));
+ const overlap=(f,w)=>own.mhz&&f&&distance(f)*2<own.width+w;
+ const hazard=Boolean(analog&&overlap(5865,20)||digital&&overlap(input.digitalMHz,input.digitalWidth));
+ const contacts=Number(analog)+Number(digital)+Number(input.elrs)+Number(input.dji)+input.rid;
+ const lines=[hazard?'!RF OVERLAP '+own.mhz:contacts?'RWR '+contacts+' CONTACT'+(contacts===1?'':'S'):own.mhz?'RWR CLEAR':'RWR CLEAR NOVTX',analog?'ANA A1 5865':' ',digital?'DIG '+({1:'?',2:'O4',3:'AVT'}[input.digitalKind])+' '+input.digitalMHz:' ',[input.elrs?'ELRS':'',input.dji?'DJI':'',input.rid?'RID'+Math.min(input.rid,9):''].filter(Boolean).join(' ')||' '].map(s=>s.slice(0,16));
+ return {lines,hazard,contacts,filtered:Number(input.analog&&!analog)+Number(input.digital&&!digital)};
+}
+function input(){return{known:$('own-known').checked,mhz:Number($('own-mhz').value),type:$('own-type').value,skip:Number($('own-skip').value),analog:$('analog').checked,digital:$('digital').checked,digitalMHz:Number($('digital-mhz').value),digitalKind:Number($('digital-kind').value),digitalWidth:Number($('digital-width').value),elrs:$('elrs').checked,dji:$('dji').checked,rid:Number($('rid').value)}}
+function positions(){return $('layout').value==='saved'?savedPositions:[[1,8],[1,9],[1,10],[1,11]]}
+function update(){
+ const result=model(input());currentLines=result.lines;currentResult=result;
+ const graphic=$('warning-style').value==='graphic';$('graphic-note').hidden=!graphic;$('layout').disabled=graphic;$('style-label').textContent=graphic?'01 / GRAPHICAL WARNING CONCEPT':'01 / FLASHED FIRMWARE TEXT';
+ $('readouts').innerHTML=result.lines.map((text,i)=>`<div class="readout"><small>CUSTOM MESSAGE ${i+1} / ${fieldNames[i]}</small><code>${text.trim()||'—'}</code><em>${text.trim().length} / 16 characters · column ${positions()[i][0]}, row ${positions()[i][1]}</em></div>`).join('');
+ $('status').textContent=result.hazard?'Possible RF overlap · illustrative warning':result.contacts?result.contacts+' detector report'+(result.contacts===1?'':'s')+' shown':$('own-known').checked?'No detections shown':'No detections shown · own video channel unknown';
+ $('status').dataset.caution=result.hazard;
+ $('rid-value').textContent=$('rid').value;
+ $('filter-note').textContent=result.filtered?result.filtered+' observation'+(result.filtered===1?' was':'s were')+' hidden by the own-link filter.':$('own-skip').value==='10'?'This example uses a ±10 MHz skip. The analog default is ±30 MHz; wider filtering can also hide nearby overlapping signals.':'';
+ $('screen-info').textContent=($('system').value==='13'?'NTSC':'PAL')+' / 30 × '+$('system').value+' CHARACTERS';
+ const a=currentLines.filter(t=>t.trim()).join('; ');$('view').setAttribute('aria-label','Simulated analog OSD. '+(graphic?'Graphical warning concept. ':'Flashed firmware text style. ')+a);
+ draw(performance.now());return result;
+}
+function scene(name){
+ $('own-known').checked=name!=='novtx';$('own-mhz').value=5732;$('own-type').value='analog';$('own-skip').value=name==='overlap'?'10':'30';
+ for(const id of ['analog','digital','elrs','dji'])$(id).checked=false;
+ $('rid').value=0;$('digital-mhz').value=name==='overlap'?5745:5795;$('digital-kind').value=name==='overlap'?'1':'2';$('digital-width').value='20';
+ if(name==='analog')$('analog').checked=true;
+ if(name==='digital'||name==='overlap')$('digital').checked=true;
+ if(name==='links'){$('elrs').checked=true;$('dji').checked=true;$('rid').value=2;}
+ document.querySelectorAll('[data-scene]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.scene===name)));
+ update();
+}
+const canvas=$('view'),c=canvas.getContext('2d');
+function draw(now){
+ const w=900,h=675,t=reduced.matches?0:now/18000;
+ c.clearRect(0,0,w,h);c.save();if($('mono').checked)c.filter='grayscale(1)';
+ const sky=c.createLinearGradient(0,0,0,360);sky.addColorStop(0,'#789caa');sky.addColorStop(1,'#c9d0b6');c.fillStyle=sky;c.fillRect(0,0,w,h);
+ function polygon(points,color){c.fillStyle=color;c.beginPath();points.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath();c.fill()}
+ polygon([[0,260],[90,181],[180,238],[260,200],[365,287],[465,243],[540,280],[630,171],[700,227],[800,155],[900,231],[900,675],[0,675]],'#758981');
+ polygon([[0,300],[135,278],[275,321],[440,295],[590,317],[735,261],[900,284],[900,675],[0,675]],'#526c4e');
+ polygon([[0,675],[0,355],[450,325],[392,675]],'#737f48');polygon([[450,325],[900,371],[900,675],[392,675]],'#687c43');
+ polygon([[455,330],[492,333],[650,675],[485,675]],'#ada47f');polygon([[455,330],[462,330],[532,675],[510,675]],'#c7bd93');
+ c.strokeStyle='#b4b57455';c.lineWidth=2;
+ for(let i=0;i<18;i++){const z=(i/18+t*.08)%1;const y=330+z*z*350;c.beginPath();c.moveTo(0,y);c.lineTo(470+(y-330)*.14,y);c.stroke()}
+ for(let i=0;i<38;i++){const depth=(i/38+t*.045)%1,side=i%2?1:-1,x=450+side*(75+(i*37%71))*depth*2.7,y=337+depth*depth*350,size=3+depth*depth*38;polygon([[x,y-size],[x+size*.36,y],[x-size*.36,y]],i%3?'#314b31':'#405638')}
+ c.restore();c.fillStyle='#00000013';for(let y=0;y<h;y+=3)c.fillRect(0,y,w,1);
+ const rows=Number($('system').value),cw=28,ch=600/rows,left=30,top=33;
+ if($('grid').checked){c.strokeStyle='#d4edaf44';c.lineWidth=.6;for(let i=0;i<=30;i++){c.beginPath();c.moveTo(left+i*cw,top);c.lineTo(left+i*cw,top+600);c.stroke()}for(let i=0;i<=rows;i++){c.beginPath();c.moveTo(left,top+i*ch);c.lineTo(left+840,top+i*ch);c.stroke()}}
+ c.font='bold 24px "Courier New",monospace';c.textBaseline='middle';c.lineJoin='round';
+ function text(value,x,y){c.strokeStyle='#080b08';c.lineWidth=3.4;c.fillStyle='#fff';for(let i=0;i<value.length;i++){const px=left+(x+i)*cw+cw/2,py=top+(y+.5)*ch;c.textAlign='center';c.strokeText(value[i],px,py);c.fillText(value[i],px,py)}}
+ if($('base').checked){text('BAT 15.8V',1,1);text('03:24',24,1);text('LQ 99',1,2);text('R3:5732',22,2);text('+',14,6)}
+ c.save();c.beginPath();c.rect(left,top,30*cw,rows*ch);c.clip();
+ if($('warning-style').value==='text')positions().forEach(([x,y],i)=>{if($('outline').checked){c.fillStyle='#182d18a0';c.fillRect(left+x*cw-3,top+y*ch,Math.min(16,30-x)*cw+6,ch);c.strokeStyle='#c8ff9f';c.lineWidth=1;c.strokeRect(left+x*cw-3,top+y*ch,Math.min(16,30-x)*cw+6,ch)}text(currentLines[i]||' ',x,y)});c.restore();
+ if($('warning-style').value==='graphic'&&currentResult)drawWarningGraphics(now);
+}
+function drawWarningGraphics(now){
+ const result=currentResult,data=input(),hazard=result.hazard,unknown=!data.known;
+ const pulse=!reduced.matches&&$('pulse').checked ? .58+.42*(.5+.5*Math.sin(now*Math.PI/900)) : 1;
+ const stroked=(s,x,y,size=18,align='left')=>{c.font=`bold ${size}px "Courier New",monospace`;c.textAlign=align;c.textBaseline='middle';c.strokeStyle='#060a06';c.lineWidth=3;c.strokeText(s,x,y);c.fillStyle='#fff';c.fillText(s,x,y)};
+ const panel=(x,y,w,h)=>{c.fillStyle='#070b07b8';c.fillRect(x,y,w,h);c.strokeStyle=$('outline').checked?'#d2ffaf':'#ffffff88';c.lineWidth=1;c.strokeRect(x,y,w,h)};
+ const rule=(x,y,w)=>{c.strokeStyle='#ffffff66';c.lineWidth=1;c.beginPath();c.moveTo(x,y);c.lineTo(x+w,y);c.stroke()};
+ const analog=Boolean(currentLines[1].trim()),digital=Boolean(currentLines[2].trim());
+ c.save();
+ // Fixed category slots: these positions encode neither azimuth nor range.
+ panel(28,214,202,324);stroked('RF RECEIVER',129,235,17,'center');rule(40,253,178);
+ const cx=129,cy=351;
+ c.strokeStyle='#ffffff55';c.lineWidth=1;
+ for(const r of [27,53,78]){c.beginPath();c.arc(cx,cy,r,0,Math.PI*2);c.stroke()}
+ c.beginPath();c.moveTo(cx-85,cy);c.lineTo(cx+85,cy);c.moveTo(cx,cy-85);c.lineTo(cx,cy+85);c.stroke();
+ c.fillStyle='#fff';c.beginPath();c.moveTo(cx,cy-6);c.lineTo(cx+5,cy+5);c.lineTo(cx-5,cy+5);c.closePath();c.fill();
+ const slots=[{label:'A',active:analog,x:cx,y:cy-59},{label:'D',active:digital,x:cx+59,y:cy},{label:'C',active:data.elrs||data.dji,x:cx,y:cy+59},{label:'R',active:data.rid>0,x:cx-59,y:cy}];
+ for(const s of slots){
+   c.globalAlpha=s.active?1:.27;c.fillStyle='#071007';c.strokeStyle='#fff';c.lineWidth=s.active?2:1;
+   c.beginPath();
+   if(s.label==='A'){c.moveTo(s.x,s.y-15);c.lineTo(s.x+15,s.y+13);c.lineTo(s.x-15,s.y+13);c.closePath()}
+   else if(s.label==='D')c.rect(s.x-13,s.y-13,26,26);
+   else if(s.label==='C'){c.moveTo(s.x,s.y-16);c.lineTo(s.x+16,s.y);c.lineTo(s.x,s.y+16);c.lineTo(s.x-16,s.y);c.closePath()}
+   else c.arc(s.x,s.y,14,0,Math.PI*2);
+   c.fill();c.stroke();stroked(s.label,s.x,s.y+1,14,'center');
+   if(hazard&&s.active&&(s.label==='A'||s.label==='D')){c.globalAlpha=pulse;c.strokeStyle='#fff';c.lineWidth=2;c.beginPath();c.arc(s.x,s.y,21,0,Math.PI*2);c.stroke()}
+   c.globalAlpha=1;
+ }
+ stroked('A ANALOG  D DIGITAL',129,454,11,'center');stroked('C CONTROL R REMOTE ID',129,472,10,'center');
+ rule(40,488,178);stroked('CATEGORY POSITIONS',129,506,10,'center');stroked('NO BEARING / RANGE',129,523,10,'center');
+ panel(670,214,202,324);stroked('RF STATUS',771,235,17,'center');rule(682,253,178);
+ if(hazard||unknown){
+   c.globalAlpha=hazard?pulse:1;c.strokeStyle='#fff';c.lineWidth=2;c.beginPath();c.moveTo(695,265);c.lineTo(707,287);c.lineTo(683,287);c.closePath();c.stroke();stroked('!',695,280,17,'center');c.globalAlpha=1;
+   stroked(hazard?'RF OVERLAP':'OWN UNKNOWN',718,277,17);
+ }else stroked(result.contacts?'RF ACTIVITY':'MONITOR CLEAR',771,277,17,'center');
+ stroked(hazard?'CHECK VIDEO LINK':unknown?'SET OWN CHANNEL':'PASSIVE MONITOR',771,303,11,'center');rule(682,321,178);
+ stroked('OWN',684,342,11);stroked(unknown?'—':data.mhz+' MHz',858,342,15,'right');
+ stroked('TYPE',684,368,11);stroked(data.type.toUpperCase(),858,368,13,'right');
+ stroked('SKIP SET',684,394,11);stroked(unknown?'OFF':'±'+data.skip+' MHz',858,394,13,'right');
+ stroked('REPORTS',684,420,11);stroked(String(result.contacts).padStart(2,'0'),858,420,18,'right');rule(682,441,178);
+ const detail=digital?'DIG '+data.digitalMHz+' MHz':analog?'ANA 5865 MHz':data.elrs||data.dji?'CONTROL ACTIVITY':data.rid?'REMOTE ID':'NO ACTIVE REPORTS';
+ stroked(detail,771,465,14,'center');
+ stroked(digital?data.digitalWidth+' MHz / CANDIDATE':analog?'VIDEO SYNC OBSERVED':data.rid?'RID'+Math.min(data.rid,9)+' / BROADCAST':'',771,488,10,'center');
+ stroked('RF-WR / PREVIEW',771,521,10,'center');
+ // The caution lives on the top edge; the flying view stays unobstructed.
+ if(hazard||unknown){
+   panel(306,25,288,40);c.globalAlpha=hazard?pulse:1;
+   stroked(hazard?'[ ! RF OVERLAP ! ]':'[ OWN CHANNEL UNKNOWN ]',450,45,hazard?19:15,'center');
+   c.globalAlpha=1;
+ }
+ if(hazard){
+   c.globalAlpha=pulse;c.strokeStyle='#fff';c.lineWidth=2;
+   for(const [px,py,sx,sy] of [[14,20,1,1],[886,20,-1,1],[14,655,1,-1],[886,655,-1,-1]]){c.beginPath();c.moveTo(px+sx*30,py);c.lineTo(px,py);c.lineTo(px,py+sy*30);c.stroke()}
+   c.globalAlpha=1;
+ }
+ c.restore();
+}
+
+document.querySelectorAll('[data-scene]').forEach(b=>b.addEventListener('click',()=>{stopCycle();scene(b.dataset.scene)}));
+function stopCycle(){clearInterval(cycleTimer);cycleTimer=null;$('cycle').textContent='Play signal demo';$('cycle').setAttribute('aria-pressed','false')}
+$('cycle').addEventListener('click',()=>{if(cycleTimer){stopCycle();return}cycleIndex=0;scene(demoScenes[cycleIndex]);cycleTimer=setInterval(()=>scene(demoScenes[++cycleIndex%demoScenes.length]),3500);$('cycle').textContent='Pause signal demo';$('cycle').setAttribute('aria-pressed','true')});
+document.querySelectorAll('input,select').forEach(e=>e.addEventListener('input',()=>{stopCycle();document.querySelectorAll('[data-scene]').forEach(b=>b.setAttribute('aria-pressed','false'));update()}));
+let painted=0;function animate(now){if(now-painted>80){draw(now);painted=now}requestAnimationFrame(animate)}scene('overlap');requestAnimationFrame(animate);
+window.rfwrAnalog={model,input,update,scene,positions};
+</script></body></html>
