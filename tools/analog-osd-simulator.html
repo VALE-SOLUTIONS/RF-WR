@@ -6,9 +6,9 @@
 <style>
 :root{color-scheme:dark;--bg:#101413;--panel:#19201d;--line:#344139;--green:#b7d99b;--muted:#99aba0;--amber:#e9bf7c;font:15px/1.5 system-ui,sans-serif;color:#e7eee6;background:var(--bg)}*{box-sizing:border-box}body{margin:0}main{max-width:1400px;margin:auto;padding:32px 28px}header{display:flex;align-items:end;justify-content:space-between;gap:16px;border-bottom:1px solid var(--line);padding-bottom:22px;margin-bottom:20px}.eyebrow{font:11px ui-monospace,monospace;text-transform:uppercase;letter-spacing:.19em;color:var(--green)}h1{font-size:clamp(29px,4vw,46px);letter-spacing:-.045em;line-height:1.1;margin:10px 0}h2{font-size:15px;margin:0 0 12px}p{margin:0}.muted,small{color:var(--muted)}.pill{font:11px ui-monospace,monospace;border:1px solid #586945;padding:5px 8px;color:var(--green);white-space:nowrap}.layout{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:20px;align-items:start}.toolbar{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:10px}.toolbar span{font:11px ui-monospace,monospace;color:var(--muted)}.actions{display:flex;gap:6px;flex-wrap:wrap}button,select,input{font:inherit}button,select,input[type=number]{background:#222c25;color:#e7eee6;border:1px solid #445343;border-radius:5px;min-height:35px;padding:5px 9px}button{cursor:pointer}button:hover{border-color:var(--green)}button[aria-pressed=true]{background:#35462b;border-color:var(--green);color:#d9efc6}:focus-visible{outline:2px solid var(--green);outline-offset:3px}button:disabled{opacity:.5;cursor:default}.video{position:relative;aspect-ratio:4/3;overflow:hidden;border:1px solid #526451;border-radius:7px;background:#111}canvas{display:block;width:100%;height:100%}.sim-tag{position:absolute;right:12px;bottom:7px;color:#dce7d7a0;font:9px ui-monospace,monospace;pointer-events:none;text-shadow:0 1px 2px #000}.caption{display:flex;justify-content:space-between;gap:10px;margin:10px 0 18px;font:11px ui-monospace,monospace;color:var(--muted)}.panel{padding:17px;background:var(--panel);border:1px solid var(--line);border-radius:7px}.scenarios{display:grid;grid-template-columns:1fr 1fr;gap:6px}.scenarios button{font-size:12px;text-align:left}.section{border-top:1px solid var(--line);margin-top:17px;padding-top:14px}.field{display:grid;gap:5px;margin:10px 0;font-size:12px;color:#b8c8b5}.field select,.field input[type=number]{width:100%}.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}.check{display:flex;gap:8px;align-items:center;margin:9px 0;font-size:13px}input{accent-color:var(--green)}input[type=range]{width:100%}.note{font-size:12px;color:var(--muted);line-height:1.6}.readouts{display:grid;grid-template-columns:1fr 1fr;gap:8px}.readout{padding:11px 13px;border:1px solid var(--line);background:#171e19;border-radius:5px;min-width:0}.readout small{display:block;font-size:10px;margin-bottom:5px}.readout code{color:var(--green);font-size:14px;white-space:pre}.readout em{font:10px ui-monospace,monospace;color:var(--muted);display:block;margin-top:5px}.status{color:var(--green);font:12px/1.6 ui-monospace,monospace;margin-bottom:12px}.status[data-caution=true]{color:var(--amber)}.footer{font-size:12px;color:var(--muted);margin-top:16px}#cycle{font-size:12px}.screen-controls{display:flex;gap:10px;flex-wrap:wrap;font-size:11px}.screen-controls select{font-size:11px;min-height:30px}.screen-controls label{display:flex;align-items:center;gap:6px}#filter-note{font-size:11px;margin-top:9px;color:var(--amber)}[hidden]{display:none!important}@media(max-width:950px){.layout{grid-template-columns:1fr}.panel{max-width:none}.scenarios{grid-template-columns:repeat(3,1fr)}header{align-items:start}.toolbar{flex-wrap:wrap}}@media(max-width:520px){main{padding:20px 12px}header{flex-direction:column;gap:10px}.scenarios{grid-template-columns:1fr 1fr}.readouts{grid-template-columns:1fr}.toolbar span{font-size:9px}.readout code{font-size:14px}.caption{flex-direction:column;gap:4px}}
 </style></head><body><main>
-<header><div><p class="eyebrow">RF-WR / NiceMCU C5 Mini</p><h1>What you’ll see in the goggles.</h1><p class="muted">Analog video with Betaflight’s four custom-message fields.</p></div><span class="pill">OFFLINE PREVIEW / SIMULATED RF</span></header>
+<header><div><p class="eyebrow">RF-WR / NiceMCU C5 Mini</p><h1>What you’ll see in the goggles.</h1><p class="muted">Analog video with Betaflight’s four custom-message fields.</p></div><span class="pill" id="mode-pill">OFFLINE PREVIEW / SIMULATED RF</span></header>
 <div class="layout"><section aria-label="Analog OSD preview">
-<div class="toolbar"><span id="style-label">01 / GRAPHICAL WARNING CONCEPT</span><button id="cycle" aria-pressed="false">Play signal demo</button></div>
+<div class="toolbar"><span id="style-label">01 / GRAPHICAL WARNING CONCEPT</span><div class="actions"><button id="live" aria-pressed="false">Connect C5 (live)</button><button id="cycle" aria-pressed="false">Play signal demo</button></div></div>
 <div class="video"><canvas id="view" width="900" height="675" role="img" aria-label="Illustrated analog FPV view with simulated Betaflight OSD"></canvas><span class="sim-tag">ILLUSTRATED VIDEO · SIMULATED DATA</span></div>
 <div class="caption"><span id="screen-info">NTSC / 30 × 13 CHARACTERS</span><span>White text + black outline · approximate font</span></div>
 <div id="status" class="status" role="status" aria-live="polite"></div>
@@ -37,6 +37,8 @@ const $=id=>document.getElementById(id);
 const fieldNames=['Summary / warning','Analog video','Digital candidate','Control links / Remote ID'];
 const savedPositions=[[1,11],[1,12],[17,12],[17,11]];
 let currentLines=[],currentResult=null,cycleTimer=null,cycleIndex=0;
+// Live mode: the Mini's own USB echo (RWR OSD n "...", RWR OWN?, FPV_SCOUT status) replaces the simulated model.
+let live=null;const liveLines=[' ',' ',' ',' '];let liveOwn=null,liveScan='';
 const demoScenes=['clear','analog','digital','links','overlap','novtx'];
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 function model(input){
@@ -53,9 +55,10 @@ function model(input){
 function input(){return{known:$('own-known').checked,mhz:Number($('own-mhz').value),type:$('own-type').value,skip:Number($('own-skip').value),analog:$('analog').checked,digital:$('digital').checked,digitalMHz:Number($('digital-mhz').value),digitalKind:Number($('digital-kind').value),digitalWidth:Number($('digital-width').value),elrs:$('elrs').checked,dji:$('dji').checked,rid:Number($('rid').value)}}
 function positions(){return $('layout').value==='saved'?savedPositions:[[1,8],[1,9],[1,10],[1,11]]}
 function update(){
- const result=model(input());currentLines=result.lines;currentResult=result;
+ const result=live?liveResult():model(input());currentLines=result.lines;currentResult=result;
  const graphic=$('warning-style').value==='graphic';$('graphic-note').hidden=!graphic;$('layout').disabled=graphic;$('style-label').textContent=graphic?'01 / GRAPHICAL WARNING CONCEPT':'01 / FLASHED FIRMWARE TEXT';
  $('readouts').innerHTML=result.lines.map((text,i)=>`<div class="readout"><small>CUSTOM MESSAGE ${i+1} / ${fieldNames[i]}</small><code>${text.trim()||'—'}</code><em>${text.trim().length} / 16 characters · column ${positions()[i][0]}, row ${positions()[i][1]}</em></div>`).join('');
+ if(live){$('status').textContent='LIVE from C5 Mini · '+(liveScan||'waiting for the first status')+(liveOwn?' · own '+liveOwn:'');$('status').dataset.caution=result.hazard;$('filter-note').textContent='';$('screen-info').textContent=($('system').value==='13'?'NTSC':'PAL')+' / 30 × '+$('system').value+' CHARACTERS';draw(performance.now());return result}
  $('status').textContent=result.hazard?'Possible RF overlap · illustrative warning':result.contacts?result.contacts+' detector report'+(result.contacts===1?'':'s')+' shown':$('own-known').checked?'No detections shown':'No detections shown · own video channel unknown';
  $('status').dataset.caution=result.hazard;
  $('rid-value').textContent=$('rid').value;
@@ -98,7 +101,7 @@ function draw(now){
  if($('warning-style').value==='graphic'&&currentResult)drawWarningGraphics(now);
 }
 function drawWarningGraphics(now){
- const result=currentResult,data=input(),hazard=result.hazard,unknown=!data.known;
+ const result=currentResult,data=live?liveData():input(),hazard=result.hazard,unknown=!data.known;
  const pulse=!reduced.matches&&$('pulse').checked ? .58+.42*(.5+.5*Math.sin(now*Math.PI/900)) : 1;
  const stroked=(s,x,y,size=18,align='left')=>{c.font=`bold ${size}px "Courier New",monospace`;c.textAlign=align;c.textBaseline='middle';c.strokeStyle='#060a06';c.lineWidth=3;c.strokeText(s,x,y);c.fillStyle='#fff';c.fillText(s,x,y)};
  const panel=(x,y,w,h)=>{c.fillStyle='#070b07b8';c.fillRect(x,y,w,h);c.strokeStyle=$('outline').checked?'#d2ffaf':'#ffffff88';c.lineWidth=1;c.strokeRect(x,y,w,h)};
@@ -154,7 +157,40 @@ function drawWarningGraphics(now){
  c.restore();
 }
 
-document.querySelectorAll('[data-scene]').forEach(b=>b.addEventListener('click',()=>{stopCycle();scene(b.dataset.scene)}));
+function liveResult(){
+ const l=liveLines.map(s=>s.slice(0,16)),m=/^RWR (\d+) CONTACT/.exec(l[0]);
+ return {lines:l,hazard:l[0].startsWith('!RF OVERLAP'),contacts:m?Number(m[1]):0,filtered:0};
+}
+function liveData(){
+ const l4=liveLines[3],rid=/RID(\d)/.exec(l4),own=/^(\d+) ([AD])(\d+) skip(\d+)/.exec(liveOwn||''),dig=/^DIG \S+ (\d+)/.exec(liveLines[2]);
+ return {known:!!own,mhz:own?Number(own[1]):0,type:own&&own[2]==='D'?'digital':'analog',skip:own?Number(own[4]):0,
+  analog:!!liveLines[1].trim(),digital:!!dig,digitalMHz:dig?Number(dig[1]):0,digitalKind:1,digitalWidth:20,
+  elrs:/ELRS/.test(l4),dji:/DJI/.test(l4),rid:rid?Number(rid[1]):0};
+}
+function liveLine(s){
+ let m=/^RWR OSD ([1-4]) "(.*)"$/.exec(s);if(m){liveLines[m[1]-1]=m[2];update();return}
+ m=/^RWR OWN using=(\S+(?: \S+)*?) manual=/.exec(s);if(m){liveOwn=m[1]==='none'?null:m[1];update();return}
+ m=/^FPV_SCOUT \S+ ready=(\d) mode=(\S+) phase=(\S+).* passes=(\d+) errors=(\d+)/.exec(s);if(m){liveScan='phase '+m[3]+' · pass '+m[4]+' · errors '+m[5];update()}
+}
+async function connectLive(){
+ if(live){try{await live.close()}catch(e){}return}
+ if(!('serial' in navigator)){$('status').textContent='Live mode needs Chrome or Edge (Web Serial).';return}
+ let port;try{port=await navigator.serial.requestPort({filters:[{usbVendorId:0x303a}]})}catch(e){return}
+ await port.open({baudRate:115200});
+ // RTS/DTR can drop the C5 into ROM download mode: keep both low.
+ await port.setSignals({dataTerminalReady:false,requestToSend:false}).catch(()=>{});
+ const writer=port.writable.getWriter(),enc=new TextEncoder(),reader=port.readable.pipeThrough(new TextDecoderStream()).getReader();
+ const ask=()=>writer.write(enc.encode('RWR OWN?\nSCOUT?\n')).catch(()=>{});
+ const timer=setInterval(ask,3000);ask();
+ stopCycle();$('warning-style').value='text';
+ live={close:async()=>{clearInterval(timer);await reader.cancel().catch(()=>{});writer.releaseLock();await port.close().catch(()=>{})}};
+ $('live').textContent='Disconnect';$('live').setAttribute('aria-pressed','true');$('mode-pill').textContent='LIVE / C5 MINI OVER USB';update();
+ let buf='';
+ try{for(;;){const {value,done}=await reader.read();if(done)break;buf+=value;let i;while((i=buf.indexOf('\n'))>=0){liveLine(buf.slice(0,i).trim());buf=buf.slice(i+1)}}}
+ catch(e){}
+ finally{clearInterval(timer);live=null;liveOwn=null;liveScan='';liveLines.fill(' ');$('live').textContent='Connect C5 (live)';$('live').setAttribute('aria-pressed','false');$('mode-pill').textContent='OFFLINE PREVIEW / SIMULATED RF';update()}
+}
+$('live').addEventListener('click',connectLive);document.querySelectorAll('[data-scene]').forEach(b=>b.addEventListener('click',()=>{if(live)return;stopCycle();scene(b.dataset.scene)}));
 function stopCycle(){clearInterval(cycleTimer);cycleTimer=null;$('cycle').textContent='Play signal demo';$('cycle').setAttribute('aria-pressed','false')}
 $('cycle').addEventListener('click',()=>{if(cycleTimer){stopCycle();return}cycleIndex=0;scene(demoScenes[cycleIndex]);cycleTimer=setInterval(()=>scene(demoScenes[++cycleIndex%demoScenes.length]),3500);$('cycle').textContent='Pause signal demo';$('cycle').setAttribute('aria-pressed','true')});
 document.querySelectorAll('input,select').forEach(e=>e.addEventListener('input',()=>{stopCycle();document.querySelectorAll('[data-scene]').forEach(b=>b.setAttribute('aria-pressed','false'));update()}));

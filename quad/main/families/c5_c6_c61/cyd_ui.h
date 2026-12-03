@@ -2646,7 +2646,8 @@ static void quad_step(int64_t now) {
     for (unsigned i = 0; i < 4; i++) {
         if (!refresh && !strcmp(lines[i], sent[i])) continue;
         quad_set_text(i, lines[i]);
-        if (strcmp(lines[i], sent[i])) printf("RWR OSD %u \"%s\"\n", i + 1, lines[i]);
+        /* Changes, and the 2 s refresh too, so a USB viewer that connects late (tools/analog-osd-simulator.html) fills in. */
+        if (refresh || strcmp(lines[i], sent[i])) printf("RWR OSD %u \"%s\"\n", i + 1, lines[i]);
         strcpy(sent[i], lines[i]);
     }
 }
