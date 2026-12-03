@@ -45,10 +45,7 @@ Docs: `README.md`, `docs/quad-hookup.md` (wiring, Betaflight setup, own-link rul
 - **Detection is FPV Scout's, unchanged.** `scout_video.h`, `fpv_detect.h`, `scout_digital.h`, the DSP/capture headers and `rust-scout/` are byte-identical to FPV Scout `fc0ea99`. The CYD main-menu loop `scout_all_step` (analog → digital → control → Remote ID) runs headless; one pass takes about 8 s.
 - **Display stubs:** `quad/components/cyd_c5/cyd_quad.c` replaces the LCD/touch/SD/LED driver with no-ops when `CONFIG_SCOUT_QUAD=y`.
 - **OSD layer:** `quad/main/families/c5_c6_c61/scout_quad.h`, hooked into `cyd_ui.h` under `#if CONFIG_SCOUT_QUAD`. Every 250 ms it formats four 16-character lines and sends changed ones with `MSP2_SET_TEXT` (0x3007, text types 7–10 = Betaflight Custom message 1–4). All four are re-sent every 2 s, because the FC keeps them in RAM only. An empty slot shows the literal `CUSTOM_MSGn`, so lines are blanked with a space.
-  - Line 1: `RWR CLEAR` / `RWR CLEAR NOVTX` / `RWR n CONTACTS` / `!RF OVERLAP <own mhz>`
-  - Line 2: `ANA <ch> <mhz>`
-  - Line 3: `DIG O4|AVT|? <mhz>`
-  - Line 4: `ELRS DJI RIDn`
+  - Threat list (since 2026-12-03), lines 1-4 top-down, most urgent first, unused lines blank: `!OVERLAP <own mhz>` (blinks 2 Hz) · `ANA <ch> <mhz>` · `DIG O4|AVT|? <mhz>` · `RC ELRS DJI` · `RID n REPORTS`; clear = `RWR CLR` / `RWR CLR NOVTX`. A fifth item (Remote ID) is dropped.
 - **Own link:** every 2 s the C5 sends `MSP_VTX_CONFIG` (88, MSP v1) and parses freq (payload bytes 5–6) and type (5 = MSP VTX → digital, 40 MHz; others analog, 20 MHz). A manual own link on the USB console overrides it and is kept in NVS (`rfwr`/`own`):
   - `RWR OWN <5300-5950> A [skip 10-60]`: analog, default skip ±30
   - `RWR OWN <mhz> D [width 10-60]`: digital
@@ -61,7 +58,8 @@ Docs: `README.md`, `docs/quad-hookup.md` (wiring, Betaflight setup, own-link rul
 
 - Custom message positions have **no CLI setting**. They are OSD elements **81–84** (`#ifdef` blocks in the enum all come after element 88, so these indices are stable). Set them with `MSP_SET_OSD_CONFIG` (85): `[element u8][pos u16][screen=1]`, then `MSP_EEPROM_WRITE` (250).
   - pos = `x | y<<5 | 0x3800`; 0x3800 = visible in OSD profiles 1–3, matching the user's other elements.
-  - Currently saved: 81 = 14689 (x1, y11), 82 = 14721 (x1, y12), 83 = 14737 (x17, y12), 84 = 14705 (x17, y11).
+  - Saved for the old two-column layout: 81 = 14689 (x1, y11), 82 = 14721 (x1, y12), 83 = 14737 (x17, y12), 84 = 14705 (x17, y11).
+  - Threat list wants column 1, rows 4-7: 81 = 14465, 82 = 14497, 83 = 14529, 84 = 14561. Not yet written to the FC.
 - `MSP_OSD_CONFIG` (84) replies exceed 255 bytes. Use **MSP v2** (16-bit length), not v1 (jumbo frames).
 - `MSP2_GET_TEXT` does **not** handle the custom message types, so the FC's received text can't be read back.
 - `serialpassthrough` with a **number** uses the 0-based port id (4 = UART5). Use the name: `serialpassthrough UART4 115200`. The FC stays bridged until it restarts.

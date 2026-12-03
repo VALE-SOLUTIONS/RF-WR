@@ -2640,7 +2640,7 @@ static void quad_step(int64_t now) {
     v.dji = scout.control.dji_matches >= 2 && now - scout.control.dji_at < 8000000;
     v.rid = scout_rid_recent(now);
     char lines[4][17];
-    quad_lines(&v, lines);
+    quad_lines(&v, (now / 500000) & 1, lines);   /* 2 Hz blink for the overlap line */
     const bool refresh = now >= next_refresh;
     if (refresh) next_refresh = now + QUAD_REFRESH_US;
     for (unsigned i = 0; i < 4; i++) {

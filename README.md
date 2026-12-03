@@ -37,14 +37,18 @@ In `dist/RF-WR.html`, press **Connect C5** and pick the XIAO's port to swap the 
 
 `quad/` is the [FPV Scout](https://github.com/VALE-SOLUTIONS/FPV-Scout) firmware (`espsoup/` at `fc0ea99`), built headless for a XIAO ESP32-C5 mounted on the quad. It runs Scout's all-signal scan and writes the results to Betaflight's four **Custom message** OSD elements over MSP, so they show in the pilot's existing OSD. The scan is the same one the CYD's main menu runs: analog video sweep and lock, DJI O4 / Avatar / unknown digital, ELRS and DJI-like control links, and Remote ID over Wi-Fi beacon, NAN and BLE. Nothing transmits except the MSP UART.
 
-| OSD element | Shows |
-|---|---|
-| Custom message 1 | `RWR CLEAR`, `RWR 2 CONTACTS`, or `!RF OVERLAP 5806` when a contact overlaps your own video channel |
-| Custom message 2 | Analog video lock, e.g. `ANA A1 5865` (held 16 s) |
-| Custom message 3 | Digital video, e.g. `DIG O4 5795`, `DIG AVT 5800`, `DIG ? 5760` |
-| Custom message 4 | `ELRS`, `DJI`, `RID2` (Remote ID broadcasts seen in the last 30 s) |
+The four messages form a **threat list** down the left edge (column 1, rows 4–7), most urgent first, one signal per line; unused lines are blank:
 
-Every two seconds the C5 reads the FC's VTX frequency and type (`MSP_VTX_CONFIG`), or you can set the own link by hand on the USB console (`RWR OWN 5806 A`, `RWR OWN 5795 D`). Detections on your own link are skipped, using a wider skip for digital links. Without a VTX frequency, line 1 reads `RWR CLEAR NOVTX` and overlap warnings are off. See [Own link](docs/quad-hookup.md#own-link).
+| Line | Example | When |
+|---|---|---|
+| Overlap | `!OVERLAP 5800` (blinks) | A contact overlaps your own video channel |
+| Analog video | `ANA A1 5865` | Analog video lock (held 16 s) |
+| Digital video | `DIG O4 5795`, `DIG AVT 5800`, `DIG ? 5760` | Digital video |
+| RC links | `RC ELRS`, `RC ELRS DJI` | ELRS or DJI-like control links |
+| Remote ID | `RID 2 REPORTS` | Remote ID reports in the last 30 s (reports, not aircraft) |
+ clear band shows `RWR CLR` on line 1. If all five kinds are present, Remote ID is dropped. Preview every layout in `tools/analog-osd-simulator.html`; with a C5 on USB, its **Connect C5 (live)** button shows the real lines without an FC.
+
+Every two seconds the C5 reads the FC's VTX frequency and type (`MSP_VTX_CONFIG`), or you can set the own link by hand on the USB console (`RWR OWN 5806 A`, `RWR OWN 5795 D`). Detections on your own link are skipped, using a wider skip for digital links. Without a VTX frequency, a clear band reads `RWR CLR NOVTX` and overlap warnings are off. See [Own link](docs/quad-hookup.md#own-link).
 
 See [docs/quad-hookup.md](docs/quad-hookup.md) for analog and digital VTX hookup, the UART budget, known problems and the plan.
 

@@ -56,7 +56,7 @@ Camera ──video──► FC (AT7456E OSD chip) ──video + OSD──► Ana
 - **OSD:** the FC's OSD chip overlays the text onto the camera picture before it reaches the VTX. Custom messages draw the same way as battery voltage or the timer.
 - **Own channel, VTX control wired:** connect the VTX's SmartAudio or Tramp wire to its own FC UART. Betaflight then knows the band and channel.
 - **Own channel, button-set VTX:** either set the band and channel in Betaflight to match the VTX (untested), or set it on the XIAO: `RWR OWN <mhz> A`.
-- **No frequency:** line 1 shows `RWR CLEAR NOVTX` and overlap warnings are off.
+- **No frequency:** a clear band shows `RWR CLR NOVTX` and overlap warnings are off.
 
 ## Digital VTX (DJI O3/O4, Walksnail, HDZero)
 
@@ -76,7 +76,7 @@ The XIAO needs to know your own video link: its frequency, whether it is analog 
 
 1. **Manual own link**, if set. It is stored on the XIAO and survives reboots.
 2. **The FC's report** (`MSP_VTX_CONFIG`). Betaflight VTX type 5 (MSP: HDZero, Walksnail) counts as digital, 40 MHz wide. SmartAudio, Tramp and RTC6705 count as analog, 20 MHz wide.
-3. **Nothing:** line 1 shows `RWR CLEAR NOVTX` and overlap warnings are off.
+3. **Nothing:** a clear band shows `RWR CLR NOVTX` and overlap warnings are off.
 
 Set it on the USB console (any serial terminal at 115200, lines end with a newline):
 

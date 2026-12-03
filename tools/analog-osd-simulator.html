@@ -82,8 +82,8 @@ function finish(s){s.contacts=(s.analog?1:0)+(s.digital?1:0)+(s.elrs?1:0)+(s.dji
 /* ---- Layout versions. Each returns up to four fields {text,x,y,blink,center,right}. Negative y counts from the bottom. ---- */
 const ctl=s=>[s.elrs?'ELRS':'',s.dji?'DJI':''].filter(Boolean).join(' ');
 const VARIANTS=[
- {id:'current',name:'1 · Current firmware',
-  desc:'<b>What the Mini sends today.</b> A summary line plus one line per signal type, low on the screen in two columns (the positions saved on the FC for the XIAO).',need:'',
+ {id:'current',name:'1 · Earlier firmware',
+  desc:'<b>The format before 2026-12-03.</b> A summary line plus one line per signal type, low on the screen in two columns (the positions saved on the FC for the XIAO).',need:'Replaced by version 3.',
   fields:s=>[
    {text:s.hazard?'!RF OVERLAP '+s.overlapMHz:s.contacts?'RWR '+s.contacts+' CONTACT'+(s.contacts===1?'':'S'):s.own?'RWR CLEAR':'RWR CLEAR NOVTX',x:1,y:-2},
    {text:s.analog?'ANA '+s.analog.name+' '+s.analog.mhz:'',x:1,y:-1},
@@ -93,15 +93,15 @@ const VARIANTS=[
   desc:'<b>Everything on one line</b> at the top centre: a letter per signal type (A analog, D digital, C RC link, R Remote ID) with its count. A second line appears only for an overlap.',need:'Needs: new line format in the firmware; field 1–2 positions moved on the FC.',
   fields:s=>{const parts=[s.analog?'A1':'',s.digital?'D1':'',(s.elrs||s.dji)?'C'+((s.elrs?1:0)+(s.dji?1:0)):'',s.rid?'R'+s.rid:''].filter(Boolean);
    return [{text:parts.length?'RWR '+parts.join(' '):'RWR CLR',y:3,center:true},{text:s.hazard?'!OVERLAP '+s.overlapMHz:'',y:4,center:true,blink:true}]}},
- {id:'list',name:'3 · Threat list',
-  desc:'<b>A short list down the left edge</b>, most urgent first: overlap, then video, then RC links, then Remote ID. A clear band shows one quiet line.',need:'Needs: new line order in the firmware; fields moved to the left column on the FC.',
+ {id:'list',name:'3 · Threat list (firmware)',
+  desc:'<b>What the Mini sends now.</b> A short list down the left edge, most urgent first: overlap (blinking), then video, then RC links, then Remote ID. A clear band shows one quiet line. A fifth item doesn\'t fit and is dropped.',need:'',fw:true,
   fields:s=>{const rows=[];
    if(s.hazard)rows.push({text:'!OVERLAP '+s.overlapMHz,blink:true});
    if(s.analog)rows.push({text:'ANA '+s.analog.name+' '+s.analog.mhz});
    if(s.digital)rows.push({text:'DIG '+s.digital.kind+' '+s.digital.mhz});
    if(ctl(s))rows.push({text:'RC '+ctl(s)});
-   if(s.rid)rows.push({text:'RID '+s.rid+' DRONE'+(s.rid>1?'S':'')});
-   if(!rows.length)rows.push({text:'RWR CLR'});
+   if(s.rid)rows.push({text:'RID '+Math.min(s.rid,9)+' REPORT'+(s.rid>1?'S':'')});   // reports, not aircraft
+   if(!rows.length)rows.push({text:s.own?'RWR CLR':'RWR CLR NOVTX'});
    return rows.slice(0,4).map((r,i)=>({...r,x:1,y:4+i}))}},
  {id:'corners',name:'4 · Corner tags',
   desc:'<b>One fixed spot per signal type</b>, so you learn where to glance: analog upper left, digital upper right, RC lower left, Remote ID lower right. Nothing shows when the band is clear.',need:'Needs: one field per type in the firmware; all four positions moved on the FC.',
@@ -116,27 +116,31 @@ const VARIANTS=[
    const more=top?s.contacts-1:0;
    return [{text:top?top.t:'',y:3,center:true,blink:!!(top&&top.b)},{text:more>0?'+'+more+' MORE':'',y:4,center:true}]}},
 ];
-let variant=VARIANTS[0];
+let variant=VARIANTS[2];
 
-/* ---- Live mode: the Mini's USB echo (RWR OSD n "...", RWR OWN?, FPV_SCOUT status) ---- */
+/* ---- Live mode: the Mini's USB echo (RWR OSD n "...", threat-list format; RWR OWN?; FPV_SCOUT status) ---- */
 let live=null,liveOwn=null,liveScan='';const liveLines=[' ',' ',' ',' '];
 function liveState(){
- const [l1,l2,l3,l4]=liveLines,a=/^ANA (\S+) (\d+)/.exec(l2),d=/^DIG (\S+) (\d+)/.exec(l3),r=/RID(\d)/.exec(l4),o=/^(\d+) ([AD])/.exec(liveOwn||''),ov=/^!RF OVERLAP (\d+)/.exec(l1);
+ // Threat-list lines in any order: !OVERLAP n / ANA ch mhz / DIG kind mhz / RC ELRS DJI / RID n REPORTS / RWR CLR [NOVTX]
+ const find=re=>{for(const l of liveLines){const m=re.exec(l);if(m)return m}return null};
+ const a=find(/^ANA (\S+) (\d+)/),d=find(/^DIG (\S+) (\d+)/),rc=find(/^RC( ELRS)?( DJI)?/),r=find(/^RID (\d)/),ov=find(/^!OVERLAP (\d+)/),o=/^(\d+) ([AD])/.exec(liveOwn||'');
  return finish({own:o?{mhz:+o[1],digital:o[2]==='D'}:null,analog:a?{name:a[1],mhz:+a[2]}:null,digital:d?{kind:d[1],mhz:+d[2]}:null,
-  elrs:/ELRS/.test(l4),dji:/DJI/.test(l4),rid:r?+r[1]:0,hazard:!!ov,overlapMHz:ov?+ov[1]:0});
+  elrs:!!(rc&&rc[1]),dji:!!(rc&&rc[2]),rid:r?+r[1]:0,hazard:!!ov,overlapMHz:ov?+ov[1]:0});
 }
-
 /* ---- Field placement on the 30-column grid ---- */
 function place(f,rows){
  const text=(f.text||'').slice(0,16),len=Math.max(text.length,1);
  const x=f.center?Math.floor((COLS-len)/2):f.right?COLS-1-len:f.x,y=f.y<0?rows+f.y:f.y;
  return {...f,text,x,y};
 }
-function fields(){const s=live?liveState():simState(),rows=+$('system').value;return {s,list:variant.fields(s).map(f=>place(f,rows))}}
+function fields(){const s=live?liveState():simState(),rows=+$('system').value;
+ // Live + firmware layout: the Mini's four lines exactly as sent (its own blink included).
+ if(live&&variant.fw)return {s,list:liveLines.map((text,i)=>place({text,x:1,y:4+i},rows))};
+ return {s,list:variant.fields(s).map(f=>place(f,rows))}}
 
 function update(){
  const {s,list}=fields();
- $('desc').innerHTML=variant.desc+(variant.need?'<p class="need">'+variant.need+'</p>':'<p class="need ok">No changes needed: this is the flashed firmware.</p>')+(live&&variant.id!=='current'?'<p class="note">Live: built from the Mini\'s current lines, arranged as this version would show them.</p>':'');
+ $('desc').innerHTML=variant.desc+(variant.fw?'<p class="need ok">This is the flashed firmware. FC: custom messages 1–4 at column 1, rows 4–7.</p>':'<p class="need">'+variant.need+'</p>')+(live&&variant.id!=='list'?'<p class="note">Live: built from the Mini\'s current lines, arranged as this version would show them.</p>':'');
  document.querySelectorAll('#variants button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===variant.id)));
  $('readouts').innerHTML=[0,1,2,3].map(i=>{const f=list[i],t=f?f.text.trim():'',ok=SAFE.test(f?f.text:'');
   return `<div class="readout"><small>CUSTOM MESSAGE ${i+1}</small><code class="${ok?'':'bad'}">${t||'—'}</code><em>${t?t.length+' / 16 · column '+f.x+', row '+f.y+(f.blink?' · blinks':''):'blank (a space is sent)'}${ok?'':' · unsafe character'}</em></div>`}).join('');

@@ -85,42 +85,50 @@ static void quad_line(char out[17], const char *fmt, ...) {
     if (!out[0]) strcpy(out, " ");
 }
 
-static void quad_lines(const quad_view_t *v, char out[4][17]) {
+/* Threat list (version 3 in tools/analog-osd-simulator.html): one signal per line, most urgent first,
+ * into custom messages 1-4 top-down; unused lines are blanked. blink_off hides the overlap line, which
+ * the caller toggles at 2 Hz (Betaflight cannot blink a custom message itself). */
+static void quad_lines(const quad_view_t *v, bool blink_off, char out[4][17]) {
     const unsigned digital_w = (v->digital_width_khz + 999) / 1000;
     const bool hazard = (v->analog_name && quad_overlaps(v->own, v->analog_mhz, QUAD_ANALOG_WIDTH)) ||
                         (v->digital_kind && quad_overlaps(v->own, v->digital_mhz, digital_w));
-    const unsigned contacts = (v->analog_name != NULL) + (v->digital_kind != 0) + v->elrs + v->dji + v->rid;
-    if (hazard) quad_line(out[0], "!RF OVERLAP %u", v->own.mhz);
-    else if (contacts) quad_line(out[0], "RWR %u CONTACT%s", contacts, contacts == 1 ? "" : "S");
-    else quad_line(out[0], v->own.mhz ? "RWR CLEAR" : "RWR CLEAR NOVTX");
-    if (v->analog_name) quad_line(out[1], "ANA %s %u", v->analog_name, v->analog_mhz);
-    else quad_line(out[1], "");
+    unsigned n = 0;
+    if (hazard) {
+        if (blink_off) quad_line(out[n++], "");
+        else quad_line(out[n++], "!OVERLAP %u", v->own.mhz);
+    }
+    if (v->analog_name) quad_line(out[n++], "ANA %s %u", v->analog_name, v->analog_mhz);
     if (v->digital_kind)
-        quad_line(out[2], "DIG %s %u", v->digital_kind == SCOUT_RF_O4 ? "O4" :
+        quad_line(out[n++], "DIG %s %u", v->digital_kind == SCOUT_RF_O4 ? "O4" :
                   v->digital_kind == SCOUT_RF_AVATAR ? "AVT" : "?", v->digital_mhz);
-    else quad_line(out[2], "");
-    char links[24];
-    snprintf(links, sizeof links, "%s%s%s%.0u", v->elrs ? "ELRS " : "", v->dji ? "DJI " : "", v->rid ? "RID" : "",
-             v->rid > 9 ? 9 : v->rid);
-    for (size_t n = strlen(links); n && links[n - 1] == ' '; ) links[--n] = '\0';
-    quad_line(out[3], "%s", links);
+    if ((v->elrs || v->dji) && n < 4) quad_line(out[n++], "RC%s%s", v->elrs ? " ELRS" : "", v->dji ? " DJI" : "");
+    /* Remote ID counts recent reports, not aircraft: one drone broadcasts many. */
+    if (v->rid && n < 4) quad_line(out[n++], "RID %u REPORT%s", v->rid > 9 ? 9 : v->rid, v->rid == 1 ? "" : "S");
+    if (!n) quad_line(out[n++], v->own.mhz ? "RWR CLR" : "RWR CLR NOVTX");
+    while (n < 4) quad_line(out[n++], "");
 }
-
 static void quad_selftest(void) {
     const quad_own_t analog = quad_own_link(5806, false, 0, 0), digital = quad_own_link(5800, true, 0, 0);
     char l[4][17];
     assert(analog.width == 20 && analog.skip == 30 && digital.width == 40 && digital.skip == 10);
-    quad_lines(&(quad_view_t){.own = analog, .elrs = true}, l);
-    assert(!strcmp(l[3], "ELRS"));
-    quad_lines(&(quad_view_t){.own = analog}, l);
-    assert(!strcmp(l[0], "RWR CLEAR") && !strcmp(l[1], " ") && !strcmp(l[3], " "));
-    quad_lines(&(quad_view_t){0}, l);
-    assert(!strcmp(l[0], "RWR CLEAR NOVTX"));
-    quad_lines(&(quad_view_t){.own = analog, .analog_name = "A1", .analog_mhz = 5865}, l);
-    assert(!strcmp(l[0], "RWR 1 CONTACT") && !strcmp(l[1], "ANA A1 5865"));
-    quad_lines(&(quad_view_t){.own = analog, .digital_kind = SCOUT_RF_O4, .digital_mhz = 5795,
-                              .digital_width_khz = 20000, .rid = 2, .elrs = true}, l);
-    assert(!strcmp(l[0], "!RF OVERLAP 5806") && !strcmp(l[2], "DIG O4 5795") && !strcmp(l[3], "ELRS RID2"));
+    quad_lines(&(quad_view_t){.own = analog, .elrs = true}, false, l);
+    assert(!strcmp(l[0], "RC ELRS") && !strcmp(l[1], " ") && !strcmp(l[3], " "));
+    quad_lines(&(quad_view_t){.own = analog}, false, l);
+    assert(!strcmp(l[0], "RWR CLR") && !strcmp(l[1], " ") && !strcmp(l[3], " "));
+    quad_lines(&(quad_view_t){0}, false, l);
+    assert(!strcmp(l[0], "RWR CLR NOVTX"));
+    quad_lines(&(quad_view_t){.own = analog, .analog_name = "A1", .analog_mhz = 5865, .rid = 1}, false, l);
+    assert(!strcmp(l[0], "ANA A1 5865") && !strcmp(l[1], "RID 1 REPORT") && !strcmp(l[2], " "));
+    /* Most urgent first; a fifth item (Remote ID here) does not fit and is dropped. */
+    const quad_view_t busy = {.own = analog, .analog_name = "F5", .analog_mhz = 5820, .digital_kind = SCOUT_RF_O4,
+                              .digital_mhz = 5795, .digital_width_khz = 20000, .rid = 12, .elrs = true, .dji = true};
+    quad_lines(&busy, false, l);
+    assert(!strcmp(l[0], "!OVERLAP 5806") && !strcmp(l[1], "ANA F5 5820") && !strcmp(l[2], "DIG O4 5795") &&
+           !strcmp(l[3], "RC ELRS DJI"));
+    quad_lines(&busy, true, l);
+    assert(!strcmp(l[0], " ") && !strcmp(l[1], "ANA F5 5820"));
+    quad_lines(&(quad_view_t){.own = analog, .rid = 12}, false, l);
+    assert(!strcmp(l[0], "RID 9 REPORTS"));
     /* Overlap uses both widths: 20 + 20 MHz, then 40 + 20 MHz around a digital own link. */
     assert(quad_overlaps(analog, 5825, 20) && !quad_overlaps(analog, 5826, 20));
     assert(quad_overlaps(digital, 5829, 20) && !quad_overlaps(digital, 5830, 20));
