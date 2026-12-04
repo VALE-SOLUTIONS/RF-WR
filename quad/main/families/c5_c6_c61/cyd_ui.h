@@ -211,6 +211,25 @@ static int32_t scout_measure_signal(void) {
     return err ? INT32_MIN : scout_signal_score(spec_bins);
 }
 
+#if CONFIG_SCOUT_QUAD
+/* OSD strength bars for an analog lock: one fixed-gain capture on the locked channel, its centre-weighted
+ * peak (scout_signal_score) over the same capture's median bin, in 0.01 dB. scout_rssi() needs a recent
+ * spectrum sweep, which the all-signal scan does not run, so it read INT32_MIN at every lock (bench). */
+static int32_t quad_analog_strength(void) {
+    const int32_t peak = scout_measure_signal();
+    if (peak == INT32_MIN) return INT32_MIN;
+    int16_t sorted[256];
+    unsigned n = 0;
+    for (unsigned i = 0; i < 256; i++) {
+        const int16_t v = spec_bins[i];
+        if (v == INT16_MIN) continue;
+        unsigned j = n++;
+        while (j && sorted[j - 1] > v) { sorted[j] = sorted[j - 1]; j--; }
+        sorted[j] = v;
+    }
+    return n < 64 ? INT32_MIN : peak - sorted[n / 2];
+}
+#endif
 static void scout_clear_signal(void) {
     cyd_indicator_rate(0);
     scout_video_reset();
@@ -2583,7 +2602,12 @@ static void scout_all_step(int64_t now) {
             all->analog_channel = scout.channel;
             all->analog_polarity = scout.scan.polarity;
             all->analog_at = now;
+#if CONFIG_SCOUT_QUAD
+            all->analog_strength = quad_analog_strength();
+            printf("RWR AV lock %u MHz strength %ld\n", scout_channels[scout.channel].mhz, (long)all->analog_strength);
+#else
             all->analog_strength = scout_rssi(now);
+#endif
         }
         scout.spectrum_step = 0;
         all->phase = SCOUT_ALL_DIGITAL;
