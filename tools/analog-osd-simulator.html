@@ -108,7 +108,7 @@ const VARIANTS=[
   fields:s=>{const parts=[s.analog?'A1':'',s.digital?'D1':'',(s.elrs||s.dji)?'C'+((s.elrs?1:0)+(s.dji?1:0)):'',s.rid?'R'+s.rid:''].filter(Boolean);
    return [{text:parts.length?'RWR '+parts.join(' '):'RWR CLR',y:3,center:true},{text:s.hazard?'!OVERLAP '+s.overlapMHz:'',y:4,center:true,blink:true}]}},
  {id:'list',name:'3 · RFWR block (firmware)',
-  desc:'<b>What the Mini sends now.</b> A 7-column block left of Betaflight\'s horizon sidebar (bar at column 7, rows 3–9). <b>RFWR</b> always shows. After power-up: ZEROING and a countdown. Clear: nothing else. Contacts blink like Betaflight warnings: AV/DV with the channel, then frequency, RSSI glyph and dB (not dBm); RC and RID one line each. One video contact plus one more line fits.',need:'',fw:true,
+  desc:'<b>What the Mini sends now.</b> A 7-column block right of Betaflight\'s horizon sidebar (bar at column 21, rows 3–9), columns 22–28 (column 0 was cut off by overscan on the NeutronRC quad). <b>RFWR</b> always shows. After power-up: ZEROING and a countdown. Clear: nothing else. Contacts blink like Betaflight warnings: AV/DV with the channel, then frequency, RSSI glyph and dB (not dBm); RC and RID one line each. One video contact plus one more line fits.',need:'',fw:true,
   fields:(s,now)=>{const out=[{text:'RFWR'}],rows=[],kind=k=>k==='AVT'?'WS':k,str=h=>h.bars?RSSI+h.bars:'';
    if(zeroAt!==null&&now-zeroAt<ZERO_MS)out.push({text:'ZEROING'},{text:String(Math.ceil((ZERO_MS-(now-zeroAt))/1000))});
    else{
@@ -119,7 +119,7 @@ const VARIANTS=[
     if(!rows.length&&!s.own)out.push({text:'NOVTX'});
     rows.slice(0,3).forEach(r=>out.push({text:r,blink:true}));
    }
-   return out.map((r,i)=>({...r,x:0,y:3+i}))}}, {id:'corners',name:'4 · Corner tags',
+   return out.map((r,i)=>({...r,x:22,y:3+i}))}}, {id:'corners',name:'4 · Corner tags',
   desc:'<b>One fixed spot per signal type</b>, so you learn where to glance: analog upper left, digital upper right, RC lower left, Remote ID lower right. Nothing shows when the band is clear.',need:'Needs: one field per type in the firmware; all four positions moved on the FC.',
   fields:s=>[
    {text:s.hazard?'!OVR '+s.overlapMHz:s.analog?'ANA '+s.analog.mhz:'',x:1,y:4,blink:s.hazard},
@@ -165,12 +165,12 @@ function place(f,rows){
 }
 function fields(){const s=live?liveState():simState(),rows=+$('system').value;
  // Live + firmware layout: the Mini's four lines exactly as sent (its own blink included).
- if(live&&variant.fw)return {s,list:liveLines.map((text,i)=>place({text,x:0,y:3+i},rows))};
+ if(live&&variant.fw)return {s,list:liveLines.map((text,i)=>place({text,x:22,y:3+i},rows))};
  const now=performance.now(),list=variant.fields(s,now);forgetGone(list);return {s,list:list.map(f=>place(f,rows))}}
 
 function update(){
  const {s,list}=fields();
- $('desc').innerHTML=variant.desc+(variant.fw?'<p class="need ok">This is the flashed firmware. FC: custom messages 1–4 at column 0, rows 3–6.</p>':'<p class="need">'+variant.need+'</p>')+(live&&variant.id!=='list'?'<p class="note">Live: built from the Mini\'s current lines, arranged as this version would show them.</p>':'');
+ $('desc').innerHTML=variant.desc+(variant.fw?'<p class="need ok">This is the flashed firmware. FC: custom messages 1–4 at column 22, rows 3–6.</p>':'<p class="need">'+variant.need+'</p>')+(live&&variant.id!=='list'?'<p class="note">Live: built from the Mini\'s current lines, arranged as this version would show them.</p>':'');
  document.querySelectorAll('#variants button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===variant.id)));
  $('readouts').innerHTML=[0,1,2,3].map(i=>{const f=list[i],t=f?f.text.trim():'',ok=SAFE.test(f?f.text:'');
   return `<div class="readout"><small>CUSTOM MESSAGE ${i+1}</small><code class="${ok?'':'bad'}">${(t||'—').replace(/\x01/g,'⏉')}</code><em>${t?t.length+' / 16 · column '+f.x+', row '+f.y+(f.blink?' · blinks':''):'blank (a space is sent)'}${ok?'':' · unsafe character'}</em></div>`}).join('');

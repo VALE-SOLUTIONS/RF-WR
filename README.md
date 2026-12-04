@@ -37,7 +37,7 @@ In `dist/RF-WR.html`, press **Connect C5** and pick the XIAO's port to swap the 
 
 `quad/` is the [FPV Scout](https://github.com/VALE-SOLUTIONS/FPV-Scout) firmware (`espsoup/` at `fc0ea99`), built headless for a XIAO ESP32-C5 mounted on the quad. It runs Scout's all-signal scan and writes the results to Betaflight's four **Custom message** OSD elements over MSP, so they show in the pilot's existing OSD. The scan is the same one the CYD's main menu runs: analog video sweep and lock, DJI O4 / Avatar / unknown digital, ELRS and DJI-like control links, and Remote ID over Wi-Fi beacon, NAN and BLE. Nothing transmits except the MSP UART.
 
-The four messages form a small **RFWR block** at column 0, rows 3–6: a 7-character strip left of Betaflight's horizon sidebar, which sits at column 7, rows 3–9 in its default position.
+The four messages form a small **RFWR block** at column 22, rows 3–6: a 7-character strip right of Betaflight's horizon sidebar, which sits at column 21, rows 3–9 in its default position. (Column 0, left of the other bar, is cut off by overscan on analog.)
 
 - Line 1 always reads `RFWR`.
 - While zeroing: `ZEROING` and the seconds left.
