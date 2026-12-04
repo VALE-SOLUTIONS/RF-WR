@@ -41,8 +41,8 @@ The four messages form a **threat list** down the left edge (column 1, rows 4–
 
 | Lines | Example | When |
 |---|---|---|
-| 2 | `AV R3 ###` then `   5732` | Analog video lock: channel, strength bars, frequency underneath |
-| 2 | `DV O4 ##` then `   5795` | Digital video (`O4` DJI, `WS` Walksnail, `?` unknown) |
+| 2 | `AV R3 ⏉21` then `   5732` | Analog video lock: channel, strength, frequency underneath |
+| 2 | `DV O4 ⏉14` then `   5795` | Digital video (`O4` DJI, `WS` Walksnail, `?` unknown) |
 | 1 | `RC ELRS`, `RC ELRS DJI` | ELRS or DJI-like control links |
 | 1 | `RID 2` | Remote ID reports in the last 30 s (reports, not aircraft) |
  bars (1–4 `#`) are relative contrast over the noise floor (3–30 dB), so more bars means stronger or closer, not a distance. A clear band shows `RWR CLR`. Whatever doesn't fit in four lines is dropped. Preview it in `tools/analog-osd-simulator.html`; with a C5 on USB, **Connect C5 (live)** shows the real lines without an FC.

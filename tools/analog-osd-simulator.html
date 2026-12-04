@@ -53,10 +53,10 @@ button{cursor:pointer}button:hover{border-color:var(--green)}button[aria-pressed
 <div class="section"><h2>Signals around you</h2>
 <label class="check"><input id="analog" type="checkbox">Analog video</label>
 <div class="pair"><label class="field">Channel<input id="analog-name" type="text" value="A1" maxlength="2"></label><label class="field">MHz<input id="analog-mhz" type="number" min="5300" max="5950" value="5865"></label></div>
-<label class="field">Analog strength (version 5 bars) <output id="analog-bars-value">2</output><input id="analog-bars" type="range" min="1" max="4" value="2"></label>
+<label class="field">Analog strength, dB over noise <output id="analog-bars-value">20</output><input id="analog-bars" type="range" min="3" max="40" value="20"></label>
 <label class="check"><input id="digital" type="checkbox">Digital video</label>
 <div class="pair"><label class="field">MHz<input id="digital-mhz" type="number" min="5362" max="5945" value="5705"></label><label class="field">Type<select id="digital-kind"><option value="?">Unknown</option><option value="O4" selected>Likely O4</option><option value="AVT">Likely Avatar</option></select></label></div>
-<label class="field">Digital strength (version 5 bars) <output id="digital-bars-value">2</output><input id="digital-bars" type="range" min="1" max="4" value="2"></label>
+<label class="field">Digital strength, dB over noise <output id="digital-bars-value">20</output><input id="digital-bars" type="range" min="3" max="40" value="20"></label>
 <label class="check"><input id="elrs" type="checkbox">ELRS-like RC link</label><label class="check"><input id="dji" type="checkbox">DJI-like RC link</label>
 <label class="field">Remote ID reports <output id="rid-value">0</output><input id="rid" type="range" min="0" max="9" value="0"></label></div>
 <div class="section"><p class="note">As in the firmware, signals close to our own channel are hidden first (analog own link: ±30 MHz; digital own link: ±10 MHz for analog hits). A hit that still overlaps our channel raises the overlap warning, so that warning can only appear with a digital own link.</p></div>
@@ -65,7 +65,9 @@ button{cursor:pointer}button:hover{border-color:var(--green)}button[aria-pressed
 const $=id=>document.getElementById(id);
 const COLS=30;
 // Characters the default analog font shows as text. Lowercase bytes are font symbols, so they are rejected.
-const SAFE=/^[A-Z0-9 .:\-+!?\/()#%=<>*]*$/;
+const SAFE=/^[A-Z0-9 .:\-+!?\/()#%=<>*\x01]*$/;   // \x01 = SYM_RSSI, Betaflight's antenna glyph
+const RSSI='\x01';
+const barsOf=db=>db<=0?0:db<=3?1:db>=30?4:1+Math.floor((db-3)*3/27);   // version 5 bars, same 3-30 dB scale
 
 /* ---- Signal state, mirroring scout_quad.h: hide hits near our channel, then check overlap ---- */
 function simState(){
@@ -106,8 +108,8 @@ const VARIANTS=[
   fields:s=>{const parts=[s.analog?'A1':'',s.digital?'D1':'',(s.elrs||s.dji)?'C'+((s.elrs?1:0)+(s.dji?1:0)):'',s.rid?'R'+s.rid:''].filter(Boolean);
    return [{text:parts.length?'RWR '+parts.join(' '):'RWR CLR',y:3,center:true},{text:s.hazard?'!OVERLAP '+s.overlapMHz:'',y:4,center:true,blink:true}]}},
  {id:'list',name:'3 · Threat list (firmware)',
-  desc:'<b>What the Mini sends now.</b> AV analog, DV digital, RC control link, RID Remote ID. A video contact takes two lines: label, channel and strength bars, then its frequency underneath. Most urgent first; what doesn\'t fit in four lines is dropped. Our own channel comes from the VTX over SmartAudio and is never listed.',need:'',fw:true,
-  fields:s=>{const rows=[],bars=h=>h.bars?' '+'#'.repeat(h.bars):'',kind=k=>k==='AVT'?'WS':k;
+  desc:'<b>What the Mini sends now.</b> AV analog, DV digital, RC control link, RID Remote ID. A video contact takes two lines: label, channel and strength (Betaflight\'s RSSI glyph and dB over the noise floor, not dBm), then its frequency underneath. Most urgent first; what doesn\'t fit in four lines is dropped. Our own channel comes from the VTX over SmartAudio and is never listed.',need:'',fw:true,
+  fields:s=>{const rows=[],bars=h=>h.bars?' '+RSSI+h.bars:'',kind=k=>k==='AVT'?'WS':k;   // h.bars holds dB here
    if(s.analog){rows.push({text:'AV '+s.analog.name+bars(s.analog)});rows.push({text:'   '+s.analog.mhz})}
    if(s.digital&&rows.length<=2){rows.push({text:'DV '+kind(s.digital.kind)+bars(s.digital)});rows.push({text:'   '+s.digital.mhz})}
    if(ctl(s)&&rows.length<4)rows.push({text:'RC '+ctl(s)});
@@ -126,7 +128,7 @@ const VARIANTS=[
   fields:(s,now)=>{
    if(zeroAt!==null&&now-zeroAt<ZERO_MS)return [{text:'RWR ZEROING',x:1,y:4,blink:true}];
    if(zeroAt!==null&&now-zeroAt<ZERO_MS+3000)return [{text:s.own?'OWN '+chName(s.own.mhz)+' '+s.own.mhz+' OK':'OWN NOT FOUND',x:1,y:4}];
-   const bars=h=>h.bars?' '+'#'.repeat(h.bars):'',rows=[];
+   const bars=h=>h.bars?' '+'#'.repeat(barsOf(h.bars)):'',rows=[];
    const kind=k=>k==='AVT'?'AV':k;
    for(const h of [s.analog,s.digital])if(h&&h.adj)rows.push({text:'ADJ '+(h.name||kind(h.kind))+' '+h.mhz+bars(h),blink:true});
    if(s.analog&&!s.analog.adj)rows.push({text:'ANA '+s.analog.name+' '+s.analog.mhz+bars(s.analog),key:'A'+s.analog.mhz});
@@ -145,10 +147,10 @@ let variant=VARIANTS[2];
 /* ---- Live mode: the Mini's USB echo (RWR OSD n "...", threat-list format; RWR OWN?; FPV_SCOUT status) ---- */
 let live=null,liveOwn=null,liveScan='';const liveLines=[' ',' ',' ',' '];
 function liveState(){
- // Firmware lines: AV <ch> [#] / <mhz> · DV <kind> [#] / <mhz> · RC ELRS DJI · RID n · RWR CLR [NOVTX]
+ // Firmware lines: AV <ch> [<RSSI glyph><dB>] / <mhz> · DV <kind> [...] / <mhz> · RC ELRS DJI · RID n · RWR CLR [NOVTX]
  const L=liveLines.map(s=>s.trim()),at=re=>L.findIndex(l=>re.test(l)),o=/^(\d+) ([AD])/.exec(liveOwn||'');
- const video=(re)=>{const i=at(re);if(i<0)return null;const m=re.exec(L[i]),f=/^(\d{4})$/.exec(L[i+1]||'');return {name:m[1],kind:m[1]==='WS'?'AVT':m[1],mhz:f?+f[1]:0,bars:(m[2]||'').length}};
- const a=video(/^AV (\S+)(?: (#+))?$/),d=video(/^DV (\S+)(?: (#+))?$/),rc=L.find(l=>/^RC/.test(l))||'',r=/^RID (\d)/.exec(L.find(l=>/^RID/.test(l))||'');
+ const video=(re)=>{const i=at(re);if(i<0)return null;const m=re.exec(L[i]),f=/^(\d{4})$/.exec(L[i+1]||'');return {name:m[1],kind:m[1]==='WS'?'AVT':m[1],mhz:f?+f[1]:0,bars:m[2]?+m[2]:0}};
+ const a=video(/^AV (\S+)(?: \x01(\d+))?$/),d=video(/^DV (\S+)(?: \x01(\d+))?$/),rc=L.find(l=>/^RC/.test(l))||'',r=/^RID (\d)/.exec(L.find(l=>/^RID/.test(l))||'');
  return finish({own:o?{mhz:+o[1],digital:o[2]==='D'}:null,analog:a,digital:d,elrs:/ELRS/.test(rc),dji:/DJI/.test(rc),rid:r?+r[1]:0,hazard:false,overlapMHz:0});
 }
 /* ---- Field placement on the 30-column grid ---- */
@@ -167,7 +169,7 @@ function update(){
  $('desc').innerHTML=variant.desc+(variant.fw?'<p class="need ok">This is the flashed firmware. FC: custom messages 1–4 at column 1, rows 4–7.</p>':'<p class="need">'+variant.need+'</p>')+(live&&variant.id!=='list'?'<p class="note">Live: built from the Mini\'s current lines, arranged as this version would show them.</p>':'');
  document.querySelectorAll('#variants button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===variant.id)));
  $('readouts').innerHTML=[0,1,2,3].map(i=>{const f=list[i],t=f?f.text.trim():'',ok=SAFE.test(f?f.text:'');
-  return `<div class="readout"><small>CUSTOM MESSAGE ${i+1}</small><code class="${ok?'':'bad'}">${t||'—'}</code><em>${t?t.length+' / 16 · column '+f.x+', row '+f.y+(f.blink?' · blinks':''):'blank (a space is sent)'}${ok?'':' · unsafe character'}</em></div>`}).join('');
+  return `<div class="readout"><small>CUSTOM MESSAGE ${i+1}</small><code class="${ok?'':'bad'}">${(t||'—').replace(/\x01/g,'⏉')}</code><em>${t?t.length+' / 16 · column '+f.x+', row '+f.y+(f.blink?' · blinks':''):'blank (a space is sent)'}${ok?'':' · unsafe character'}</em></div>`}).join('');
  $('status').textContent=live?'LIVE from C5 Mini · '+(liveScan||'waiting for status')+(liveOwn?' · own '+liveOwn:' · own channel not set'):s.hazard?'Signal overlapping our channel':s.contacts?s.contacts+' contact'+(s.contacts===1?'':'s'):'Clear band';
  $('status').dataset.caution=s.hazard;$('rid-value').textContent=$('rid').value;$('analog-bars-value').textContent=$('analog-bars').value;$('digital-bars-value').textContent=$('digital-bars').value;
  $('screen-info').textContent=($('system').value==='13'?'NTSC':'PAL')+' / 30 × '+$('system').value+' CHARACTERS';
@@ -190,7 +192,11 @@ function draw(now){
  const rows=+$('system').value,cw=28,ch=600/rows,left=30,top=33;
  if($('grid').checked){c.strokeStyle='#d4edaf44';c.lineWidth=.6;for(let i=0;i<=COLS;i++){c.beginPath();c.moveTo(left+i*cw,top);c.lineTo(left+i*cw,top+600);c.stroke()}for(let i=0;i<=rows;i++){c.beginPath();c.moveTo(left,top+i*ch);c.lineTo(left+840,top+i*ch);c.stroke()}}
  c.font='bold 24px "Courier New",monospace';c.textBaseline='middle';c.textAlign='center';c.lineJoin='round';
- const text=(v,x,y)=>{for(let i=0;i<v.length;i++){const px=left+(x+i)*cw+cw/2,py=top+(y+.5)*ch;c.strokeStyle='#080b08';c.lineWidth=3.4;c.strokeText(v[i],px,py);c.fillStyle='#fff';c.fillText(v[i],px,py)}};
+ const text=(v,x,y)=>{for(let i=0;i<v.length;i++){const px=left+(x+i)*cw+cw/2,py=top+(y+.5)*ch;
+  if(v[i]===RSSI){   // approximate SYM_RSSI: antenna mast with signal waves
+   c.lineCap='round';for(const [w,col] of [[5,'#080b08'],[2.2,'#fff']]){c.strokeStyle=col;c.lineWidth=w;c.beginPath();c.moveTo(px,py+ch*.32);c.lineTo(px,py-ch*.08);c.moveTo(px-6,py-ch*.3);c.lineTo(px,py-ch*.08);c.lineTo(px+6,py-ch*.3);c.stroke()}
+   continue}
+  c.strokeStyle='#080b08';c.lineWidth=3.4;c.strokeText(v[i],px,py);c.fillStyle='#fff';c.fillText(v[i],px,py)}};
  if($('base').checked){text('BAT 15.8V',1,1);text('03:24',24,1);text('LQ 99',1,2);text('R5:5806',22,2);text('+',14,Math.floor(rows/2))}
  const blinkOn=reduced.matches||Math.floor(now/500)%2===0;   // 2 Hz: the Mini can resend every 250 ms
  for(const f of fields().list){
@@ -205,12 +211,12 @@ function draw(now){
 function scene(name){
  $('own-known').checked=true;$('own-mhz').value=5806;$('own-type').value='analog';
  for(const id of ['analog','digital','elrs','dji'])$(id).checked=false;$('rid').value=0;
- $('analog-name').value='A1';$('analog-mhz').value=5865;$('analog-bars').value=2;$('digital-bars').value=2;$('digital-mhz').value=5705;$('digital-kind').value='O4';
+ $('analog-name').value='A1';$('analog-mhz').value=5865;$('analog-bars').value=20;$('digital-bars').value=20;$('digital-mhz').value=5705;$('digital-kind').value='O4';
  if(name==='analog'||name==='busy')$('analog').checked=true;
  if(name==='digital'||name==='busy')$('digital').checked=true;
  if(name==='links'||name==='busy'){$('elrs').checked=true;$('rid').value=name==='busy'?3:2}
  if(name==='links')$('dji').checked=true;
- if(name==='adjacent'){$('analog').checked=true;$('analog-name').value='R4';$('analog-mhz').value=5769;$('analog-bars').value=3}
+ if(name==='adjacent'){$('analog').checked=true;$('analog-name').value='R4';$('analog-mhz').value=5769;$('analog-bars').value=24}
  if(name==='overlap'){$('own-type').value='digital';$('own-mhz').value=5800;$('analog').checked=true;$('analog-name').value='F5';$('analog-mhz').value=5820}
  document.querySelectorAll('[data-scene]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.scene===name)));
  update();
