@@ -73,6 +73,7 @@ typedef struct {
     unsigned phase, analog_channel;
     int analog_polarity;
     int64_t analog_at, rid_until;
+    int32_t analog_strength;   /* scout_rssi() at the lock, 0.01 dB; INT32_MIN = unknown */
     scout_rf_track_t digital;
 } scout_all_t;
 
@@ -2582,6 +2583,7 @@ static void scout_all_step(int64_t now) {
             all->analog_channel = scout.channel;
             all->analog_polarity = scout.scan.polarity;
             all->analog_at = now;
+            all->analog_strength = scout_rssi(now);
         }
         scout.spectrum_step = 0;
         all->phase = SCOUT_ALL_DIGITAL;
@@ -2632,15 +2634,15 @@ static void quad_step(int64_t now) {
     /* Re-check here too: the own link may have been set after the detection was made. */
     if (scout.all.analog_at && now - scout.all.analog_at < SCOUT_ALL_ANALOG_AGE_US) {
         const scout_channel_t ch = scout_channels[scout.all.analog_channel];
-        if (!quad_skip_analog(ch.mhz)) v.analog_name = ch.name, v.analog_mhz = ch.mhz;
+        if (!quad_skip_analog(ch.mhz)) v.analog_name = ch.name, v.analog_mhz = ch.mhz, v.analog_strength = scout.all.analog_strength;
     }
     const scout_rf_hit_t rf = scout.all.digital.shown;
-    if (rf.kind && rf.mhz && !quad_skip_digital(rf.mhz)) v.digital_kind = rf.kind, v.digital_mhz = rf.mhz, v.digital_width_khz = rf.width_khz;
+    if (rf.kind && rf.mhz && !quad_skip_digital(rf.mhz)) v.digital_kind = rf.kind, v.digital_mhz = rf.mhz, v.digital_width_khz = rf.width_khz, v.digital_contrast = rf.contrast;
     v.elrs = scout.control.elrs_hops >= 2 && now - scout.control.elrs_at < 8000000;
     v.dji = scout.control.dji_matches >= 2 && now - scout.control.dji_at < 8000000;
     v.rid = scout_rid_recent(now);
     char lines[4][17];
-    quad_lines(&v, (now / 500000) & 1, lines);   /* 2 Hz blink for the overlap line */
+    quad_lines(&v, lines);
     const bool refresh = now >= next_refresh;
     if (refresh) next_refresh = now + QUAD_REFRESH_US;
     for (unsigned i = 0; i < 4; i++) {
