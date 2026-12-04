@@ -45,7 +45,7 @@ The four messages form a small **RFWR block** at column 22, rows 3–6: a 7-char
 
 Preview it in `tools/analog-osd-simulator.html` (version 3); with a C5 on USB, **Connect C5 (live)** shows the real lines without an FC.
 
-**Startup zeroing:** for the first 20 s after power-up the OSD shows `ZEROING` while the C5 learns what your own quad emits: your VTX's spurious copies on other channels and your own ELRS. After that, hits near a learned frequency stay hidden unless they get 10 dB stronger, and control links seen while zeroing stay hidden. Power up with your own VTX and radio on and nobody else's gear running. `RWR ZERO` on the USB console zeros again; a new VTX channel from the FC does too.
+**Startup zeroing:** for the first 20 s after power-up the OSD shows `ZEROING` while the C5 learns what your own quad emits: your VTX's spurious copies on other channels and your own ELRS. After that, hits near a learned frequency stay hidden unless they get 15 dB stronger, and control links seen while zeroing stay hidden. Power up with your own VTX and radio on and nobody else's gear running. `RWR ZERO` on the USB console zeros again; a new VTX channel from the FC does too.
 
 Every two seconds the C5 reads the FC's VTX frequency and type (`MSP_VTX_CONFIG`), or you can set the own link by hand on the USB console (`RWR OWN 5806 A`, `RWR OWN 5795 D`). Detections on your own link are skipped, using a wider skip for digital links. Without a VTX frequency the block shows `NOVTX` and your own channel isn't skipped. See [Own link](docs/quad-hookup.md#own-link).
 

@@ -2149,6 +2149,11 @@ static void scout_shortlist(fpv_evidence_t evidence) {
 
     const int32_t strength = scout_measure_signal();
     if (strength == INT32_MIN) return;
+#if CONFIG_SCOUT_QUAD
+    /* Zeroing learns every channel the sweep shortlists, not only the one it locks: locking one per pass,
+     * two passes caught 5725 and R5 but never the 5740 ghost (bench, 2026-12-03). */
+    if (esp_timer_get_time() < quad_zero.until) quad_zero_learn(&quad_zero, (unsigned)mhz, quad_analog_strength());
+#endif
     unsigned index = 0;
     while (index < scout.candidate_count && strength <= scout.candidates[index].strength)
         index++;

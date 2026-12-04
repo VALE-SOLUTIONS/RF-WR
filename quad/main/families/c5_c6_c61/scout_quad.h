@@ -175,7 +175,7 @@ static void quad_lines(const quad_view_t *v, bool blink_off, char out[4][17]) {
  * zeroing is learned too, and other ELRS pilots are hidden once our own ELRS is (ELRS hops, no frequency). */
 #define QUAD_ZERO_US 20000000LL   /* two scan passes: 10 s (one pass) learned 5725 but missed the 5740 ghost */
 #define QUAD_ZERO_NEAR_MHZ 10
-#define QUAD_ZERO_MARGIN 1000     /* 0.01 dB: 10 dB */
+#define QUAD_ZERO_MARGIN 1500     /* 0.01 dB: 15 dB; one ghost swung 6-27 dB between locks (bench) */
 #define QUAD_ZERO_SPOTS 12
 typedef struct { uint16_t mhz; int32_t strength; } quad_spot_t;
 typedef struct {
@@ -243,7 +243,7 @@ static void quad_selftest(void) {
     quad_zero_learn(&z, 5733, 2500);              /* same spot: keeps the stronger reading */
     quad_zero_learn(&z, 5640, INT32_MIN);
     assert(z.spots == 2 && z.spot[0].strength == 2500);
-    assert(quad_zero_masks(&z, 5728, 3000) && !quad_zero_masks(&z, 5728, 3500));   /* +10 dB breaks through */
+    assert(quad_zero_masks(&z, 5728, 3999) && !quad_zero_masks(&z, 5728, 4000));   /* +15 dB breaks through */
     assert(quad_zero_masks(&z, 5728, INT32_MIN) && !quad_zero_masks(&z, 5740, 100));
     assert(quad_zero_masks(&z, 5645, 9000));      /* learned with unknown strength: always hidden */
     assert(quad_db(INT32_MIN) == 0 && quad_db(99) == 0 && quad_db(100) == 1 && quad_db(2080) == 20 && quad_db(12000) == 99);
