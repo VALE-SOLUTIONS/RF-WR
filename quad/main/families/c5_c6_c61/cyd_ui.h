@@ -2684,8 +2684,10 @@ static void quad_step(int64_t now) {
     v.elrs = elrs && !quad_zero.elrs;
     v.dji = dji && !quad_zero.dji;
     v.rid = scout_rid_recent(now);
-    v.zeroing = zeroing;    char lines[4][17];
-    quad_lines(&v, lines);
+    v.zeroing = zeroing;
+    v.zero_left = zeroing ? (unsigned)((quad_zero.until - now + 999999) / 1000000) : 0;
+    char lines[4][17];
+    quad_lines(&v, (now / QUAD_SEND_US) & 1, lines);   /* contacts blink at 2 Hz, like Betaflight warnings */
     const bool refresh = now >= next_refresh;
     if (refresh) next_refresh = now + QUAD_REFRESH_US;
     for (unsigned i = 0; i < 4; i++) {

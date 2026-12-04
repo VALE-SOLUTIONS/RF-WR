@@ -37,16 +37,13 @@ In `dist/RF-WR.html`, press **Connect C5** and pick the XIAO's port to swap the 
 
 `quad/` is the [FPV Scout](https://github.com/VALE-SOLUTIONS/FPV-Scout) firmware (`espsoup/` at `fc0ea99`), built headless for a XIAO ESP32-C5 mounted on the quad. It runs Scout's all-signal scan and writes the results to Betaflight's four **Custom message** OSD elements over MSP, so they show in the pilot's existing OSD. The scan is the same one the CYD's main menu runs: analog video sweep and lock, DJI O4 / Avatar / unknown digital, ELRS and DJI-like control links, and Remote ID over Wi-Fi beacon, NAN and BLE. Nothing transmits except the MSP UART.
 
-The four messages form a **threat list** down the left edge (column 1, rows 4–7), most urgent first; unused lines are blank:
+The four messages form a small **RFWR block** at column 0, rows 3–6: a 7-character strip left of Betaflight's horizon sidebar, which sits at column 7, rows 3–9 in its default position.
 
-| Lines | Example | When |
-|---|---|---|
-| 2 | `AV R3 ⏉21` then `   5732` | Analog video lock: channel, strength, frequency underneath |
-| 2 | `DV O4 ⏉14` then `   5795` | Digital video (`O4` DJI, `WS` Walksnail, `?` unknown) |
-| 1 | `RC ELRS`, `RC ELRS DJI` | ELRS or DJI-like control links |
-| 1 | `RID 2` | Remote ID reports in the last 30 s (reports, not aircraft) |
-
-Strength is drawn like Betaflight's RSSI: its antenna glyph (`SYM_RSSI`, byte 0x01, shown as ⏉ here) and a number. The number is **dB over the noise floor, not dBm**: the C5 isn't calibrated for absolute power, so a higher number simply means stronger or closer. A clear band shows `RWR CLR`. Whatever doesn't fit in four lines is dropped. Preview it in `tools/analog-osd-simulator.html`; with a C5 on USB, **Connect C5 (live)** shows the real lines without an FC.
+- Line 1 always reads `RFWR`.
+- While zeroing: `ZEROING` and the seconds left.
+- Clear band: nothing else, or `NOVTX` when the own channel is unknown.
+- Contacts blink like Betaflight warnings, most urgent first. A video contact takes two lines: `AV R3` (or `DV O4`/`WS`/`?`), then the frequency with Betaflight's RSSI glyph and dB over the noise floor, e.g. `5732⏉21` (not dBm: the C5 isn't calibrated). `RC ELRS`, `RC DJI` or `RC 2`, and `RID 2` (Remote ID reports, not aircraft) take one line each. One video contact plus one more line fits; the rest is dropped.
+ it in `tools/analog-osd-simulator.html` (version 3); with a C5 on USB, **Connect C5 (live)** shows the real lines without an FC.
 
 **Startup zeroing:** for the first 30 s after power-up the OSD shows `RWR ZEROING` while the C5 learns what your own quad emits: your VTX's spurious copies on other channels and your own ELRS. After that, hits near a learned frequency stay hidden unless they get 10 dB stronger, and control links seen while zeroing stay hidden. Power up with your own VTX and radio on and nobody else's gear running. `RWR ZERO` on the USB console zeros again; a new VTX channel from the FC does too.
 

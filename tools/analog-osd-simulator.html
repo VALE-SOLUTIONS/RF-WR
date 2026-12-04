@@ -87,7 +87,7 @@ function finish(s){s.contacts=(s.analog?1:0)+(s.digital?1:0)+(s.elrs?1:0)+(s.dji
  return s}
 
 /* ---- Version 5 (threat list v2) helpers: channel names, adjacency, power-up zeroing, first-seen blink ---- */
-const ADJ_MHZ=45,ZERO_MS=4000,NEW_MS=3000;
+const ADJ_MHZ=45,ZERO_MS=30000,NEW_MS=3000;   // zeroing: 30 s, as in the firmware
 const BANDS={R:[5658,5695,5732,5769,5806,5843,5880,5917],A:[5865,5845,5825,5805,5785,5765,5745,5725],B:[5733,5752,5771,5790,5809,5828,5847,5866],E:[5705,5685,5665,5645,5885,5905,5925,5945],F:[5740,5760,5780,5800,5820,5840,5860,5880]};
 function chName(mhz){let best='?',d=1e9;for(const b of 'RAFBE')BANDS[b].forEach((f,i)=>{const e=Math.abs(f-mhz);if(e<d){d=e;best=b+(i+1)}});return d<=3?best:'?'}
 let zeroAt=null;const firstSeen=new Map();
@@ -107,15 +107,19 @@ const VARIANTS=[
   desc:'<b>Everything on one line</b> at the top centre: a letter per signal type (A analog, D digital, C RC link, R Remote ID) with its count. A second line appears only for an overlap.',need:'Needs: new line format in the firmware; field 1–2 positions moved on the FC.',
   fields:s=>{const parts=[s.analog?'A1':'',s.digital?'D1':'',(s.elrs||s.dji)?'C'+((s.elrs?1:0)+(s.dji?1:0)):'',s.rid?'R'+s.rid:''].filter(Boolean);
    return [{text:parts.length?'RWR '+parts.join(' '):'RWR CLR',y:3,center:true},{text:s.hazard?'!OVERLAP '+s.overlapMHz:'',y:4,center:true,blink:true}]}},
- {id:'list',name:'3 · Threat list (firmware)',
-  desc:'<b>What the Mini sends now.</b> AV analog, DV digital, RC control link, RID Remote ID. A video contact takes two lines: label, channel and strength (Betaflight\'s RSSI glyph and dB over the noise floor, not dBm), then its frequency underneath. Most urgent first; what doesn\'t fit in four lines is dropped. Our own channel comes from the VTX over SmartAudio and is never listed.',need:'',fw:true,
-  fields:s=>{const rows=[],bars=h=>h.bars?' '+RSSI+h.bars:'',kind=k=>k==='AVT'?'WS':k;   // h.bars holds dB here
-   if(s.analog){rows.push({text:'AV '+s.analog.name+bars(s.analog)});rows.push({text:'   '+s.analog.mhz})}
-   if(s.digital&&rows.length<=2){rows.push({text:'DV '+kind(s.digital.kind)+bars(s.digital)});rows.push({text:'   '+s.digital.mhz})}
-   if(ctl(s)&&rows.length<4)rows.push({text:'RC '+ctl(s)});
-   if(s.rid&&rows.length<4)rows.push({text:'RID '+Math.min(s.rid,9)});   // reports, not aircraft
-   if(!rows.length)rows.push({text:s.own?'RWR CLR':'RWR CLR NOVTX'});
-   return rows.slice(0,4).map((r,i)=>({...r,x:1,y:4+i}))}}, {id:'corners',name:'4 · Corner tags',
+ {id:'list',name:'3 · RFWR block (firmware)',
+  desc:'<b>What the Mini sends now.</b> A 7-column block left of Betaflight\'s horizon sidebar (bar at column 7, rows 3–9). <b>RFWR</b> always shows. After power-up: ZEROING and a countdown. Clear: nothing else. Contacts blink like Betaflight warnings: AV/DV with the channel, then frequency, RSSI glyph and dB (not dBm); RC and RID one line each. One video contact plus one more line fits.',need:'',fw:true,
+  fields:(s,now)=>{const out=[{text:'RFWR'}],rows=[],kind=k=>k==='AVT'?'WS':k,str=h=>h.bars?RSSI+h.bars:'';
+   if(zeroAt!==null&&now-zeroAt<ZERO_MS)out.push({text:'ZEROING'},{text:String(Math.ceil((ZERO_MS-(now-zeroAt))/1000))});
+   else{
+    if(s.analog){rows.push('AV '+s.analog.name,s.analog.mhz+str(s.analog))}
+    if(s.digital&&rows.length<=1){rows.push('DV '+kind(s.digital.kind),s.digital.mhz+str(s.digital))}
+    if((s.elrs||s.dji)&&rows.length<3)rows.push(s.elrs&&s.dji?'RC 2':s.elrs?'RC ELRS':'RC DJI');
+    if(s.rid&&rows.length<3)rows.push('RID '+Math.min(s.rid,9));   // reports, not aircraft
+    if(!rows.length&&!s.own)out.push({text:'NOVTX'});
+    rows.slice(0,3).forEach(r=>out.push({text:r,blink:true}));
+   }
+   return out.map((r,i)=>({...r,x:0,y:3+i}))}}, {id:'corners',name:'4 · Corner tags',
   desc:'<b>One fixed spot per signal type</b>, so you learn where to glance: analog upper left, digital upper right, RC lower left, Remote ID lower right. Nothing shows when the band is clear.',need:'Needs: one field per type in the firmware; all four positions moved on the FC.',
   fields:s=>[
    {text:s.hazard?'!OVR '+s.overlapMHz:s.analog?'ANA '+s.analog.mhz:'',x:1,y:4,blink:s.hazard},
@@ -147,11 +151,11 @@ let variant=VARIANTS[2];
 /* ---- Live mode: the Mini's USB echo (RWR OSD n "...", threat-list format; RWR OWN?; FPV_SCOUT status) ---- */
 let live=null,liveOwn=null,liveScan='';const liveLines=[' ',' ',' ',' '];
 function liveState(){
- // Firmware lines: AV <ch> [<RSSI glyph><dB>] / <mhz> · DV <kind> [...] / <mhz> · RC ELRS DJI · RID n · RWR CLR [NOVTX]
- const L=liveLines.map(s=>s.trim()),at=re=>L.findIndex(l=>re.test(l)),o=/^(\d+) ([AD])/.exec(liveOwn||'');
- const video=(re)=>{const i=at(re);if(i<0)return null;const m=re.exec(L[i]),f=/^(\d{4})$/.exec(L[i+1]||'');return {name:m[1],kind:m[1]==='WS'?'AVT':m[1],mhz:f?+f[1]:0,bars:m[2]?+m[2]:0}};
- const a=video(/^AV (\S+)(?: \x01(\d+))?$/),d=video(/^DV (\S+)(?: \x01(\d+))?$/),rc=L.find(l=>/^RC/.test(l))||'',r=/^RID (\d)/.exec(L.find(l=>/^RID/.test(l))||'');
- return finish({own:o?{mhz:+o[1],digital:o[2]==='D'}:null,analog:a,digital:d,elrs:/ELRS/.test(rc),dji:/DJI/.test(rc),rid:r?+r[1]:0,hazard:false,overlapMHz:0});
+ // Firmware block: RFWR / AV <ch> / <mhz>[<RSSI><dB>] / DV <kind> / ... / RC ELRS|DJI|2 / RID n / NOVTX
+ const L=liveLines.map(s=>s.trim()),o=/^(\d+) ([AD])/.exec(liveOwn||'');
+ const video=lab=>{const i=L.findIndex(l=>l.startsWith(lab+' '));if(i<0)return null;const name=L[i].slice(lab.length+1),f=/^(\d{4})(?:\x01(\d+))?$/.exec(L[i+1]||'');return {name,kind:name==='WS'?'AVT':name,mhz:f?+f[1]:0,bars:f&&f[2]?+f[2]:0}};
+ const rc=L.find(l=>/^RC /.test(l))||'',r=/^RID (\d)/.exec(L.find(l=>/^RID/.test(l))||'');
+ return finish({own:o?{mhz:+o[1],digital:o[2]==='D'}:null,analog:video('AV'),digital:video('DV'),elrs:/ELRS|RC 2/.test(rc),dji:/DJI|RC 2/.test(rc),rid:r?+r[1]:0,hazard:false,overlapMHz:0});
 }
 /* ---- Field placement on the 30-column grid ---- */
 function place(f,rows){
@@ -161,12 +165,12 @@ function place(f,rows){
 }
 function fields(){const s=live?liveState():simState(),rows=+$('system').value;
  // Live + firmware layout: the Mini's four lines exactly as sent (its own blink included).
- if(live&&variant.fw)return {s,list:liveLines.map((text,i)=>place({text,x:1,y:4+i},rows))};
+ if(live&&variant.fw)return {s,list:liveLines.map((text,i)=>place({text,x:0,y:3+i},rows))};
  const now=performance.now(),list=variant.fields(s,now);forgetGone(list);return {s,list:list.map(f=>place(f,rows))}}
 
 function update(){
  const {s,list}=fields();
- $('desc').innerHTML=variant.desc+(variant.fw?'<p class="need ok">This is the flashed firmware. FC: custom messages 1–4 at column 1, rows 4–7.</p>':'<p class="need">'+variant.need+'</p>')+(live&&variant.id!=='list'?'<p class="note">Live: built from the Mini\'s current lines, arranged as this version would show them.</p>':'');
+ $('desc').innerHTML=variant.desc+(variant.fw?'<p class="need ok">This is the flashed firmware. FC: custom messages 1–4 at column 0, rows 3–6.</p>':'<p class="need">'+variant.need+'</p>')+(live&&variant.id!=='list'?'<p class="note">Live: built from the Mini\'s current lines, arranged as this version would show them.</p>':'');
  document.querySelectorAll('#variants button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===variant.id)));
  $('readouts').innerHTML=[0,1,2,3].map(i=>{const f=list[i],t=f?f.text.trim():'',ok=SAFE.test(f?f.text:'');
   return `<div class="readout"><small>CUSTOM MESSAGE ${i+1}</small><code class="${ok?'':'bad'}">${(t||'—').replace(/\x01/g,'⏉')}</code><em>${t?t.length+' / 16 · column '+f.x+', row '+f.y+(f.blink?' · blinks':''):'blank (a space is sent)'}${ok?'':' · unsafe character'}</em></div>`}).join('');
@@ -197,7 +201,9 @@ function draw(now){
    c.lineCap='round';for(const [w,col] of [[5,'#080b08'],[2.2,'#fff']]){c.strokeStyle=col;c.lineWidth=w;c.beginPath();c.moveTo(px,py+ch*.32);c.lineTo(px,py-ch*.08);c.moveTo(px-6,py-ch*.3);c.lineTo(px,py-ch*.08);c.lineTo(px+6,py-ch*.3);c.stroke()}
    continue}
   c.strokeStyle='#080b08';c.lineWidth=3.4;c.strokeText(v[i],px,py);c.fillStyle='#fff';c.fillText(v[i],px,py)}};
- if($('base').checked){text('BAT 15.8V',1,1);text('03:24',24,1);text('LQ 99',1,2);text('R5:5806',22,2);text('+',14,Math.floor(rows/2))}
+ if($('base').checked){text('BAT 15.8V',1,1);text('03:24',24,1);text('LQ 99',1,2);text('R7:5880',22,2);text('+',14,6)
+  // Betaflight horizon sidebars at their default position (14,6): columns 7 and 21, rows 3-9
+  c.strokeStyle='#fff';c.lineWidth=2;for(let y=3;y<=9;y++)for(const x of [7,21]){const px=left+x*cw+cw/2,py=top+(y+.5)*ch;c.beginPath();c.moveTo(px-5,py);c.lineTo(px+5,py);c.stroke()}}
  const blinkOn=reduced.matches||Math.floor(now/500)%2===0;   // 2 Hz: the Mini can resend every 250 ms
  for(const f of fields().list){
   if(!f.text.trim())continue;
@@ -252,7 +258,7 @@ async function connectLive(){
   $('live').textContent='Connect C5 (live)';$('live').setAttribute('aria-pressed','false');$('mode-pill').textContent='OFFLINE PREVIEW / SIMULATED RF';update()}
 }
 $('live').addEventListener('click',connectLive);
-$('power-up').addEventListener('click',()=>{if(live)return;zeroAt=performance.now();firstSeen.clear();variant=VARIANTS.find(v=>v.id==='v6');update()});
+$('power-up').addEventListener('click',()=>{if(live)return;zeroAt=performance.now();firstSeen.clear();if(!variant.fw&&variant.id!=='v6')variant=VARIANTS.find(v=>v.fw);update()});
 
 let painted=0;function animate(now){if(now-painted>80){draw(now);painted=now}requestAnimationFrame(animate)}
 scene('busy');requestAnimationFrame(animate);

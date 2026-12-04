@@ -47,6 +47,7 @@ typedef struct {
     bool elrs, dji;
     unsigned rid;
     bool zeroing;                                   /* startup zeroing: show only that */
+    unsigned zero_left;                             /* seconds left while zeroing */
 } quad_view_t;
 
 static unsigned quad_distance(unsigned a, unsigned b) { return (unsigned)abs((int)a - (int)b); }
@@ -98,33 +99,44 @@ static unsigned quad_db(int32_t contrast) {
     return contrast >= 9900 ? 99 : (unsigned)contrast / 100;
 }
 
-/* Threat list: AV/DV take two lines (label, channel and strength; frequency underneath, under the channel),
- * RC and RID one each, most urgent first into custom messages 1-4; what does not fit is dropped. Our own
- * channel (from the FC's SmartAudio VTX via MSP_VTX_CONFIG) is skipped before this, so no overlap line. */
-static void quad_lines(const quad_view_t *v, char out[4][17]) {
-    unsigned n = 0, db;
+/* OSD block: custom messages 1-4 in the 7-column strip left of Betaflight's horizon sidebar (bar at column 7,
+ * rows 3-9 for the default sidebar position 14,6), so every line is at most QUAD_COLS characters.
+ * Line 1 is always RFWR. While zeroing: ZEROING and the seconds left. Clear: nothing else, or NOVTX when the
+ * own channel is unknown. Contacts, most urgent first, blink like Betaflight warnings (blink_off blanks them):
+ * a video contact is "AV R3" then "5732<RSSI>21"; RC and RID take one line each; what does not fit is dropped. */
+#define QUAD_COLS 7
+static void quad_lines(const quad_view_t *v, bool blink_off, char out[4][17]) {
+    unsigned n = 1, db;
+    char rows[3][17];
+    unsigned k = 0;
+    quad_line(out[0], "RFWR");
     if (v->zeroing) {
-        quad_line(out[0], "RWR ZEROING");
-        for (n = 1; n < 4; n++) quad_line(out[n], "");
+        quad_line(out[1], "ZEROING");
+        quad_line(out[2], "%u", v->zero_left);
+        quad_line(out[3], "");
         return;
     }
     if (v->analog_name) {
+        quad_line(rows[k++], "AV %s", v->analog_name);
         db = quad_db(v->analog_strength);
-        if (db) quad_line(out[n++], "AV %s %c%u", v->analog_name, QUAD_SYM_RSSI, db);
-        else quad_line(out[n++], "AV %s", v->analog_name);
-        quad_line(out[n++], "   %u", v->analog_mhz);
+        if (db) quad_line(rows[k++], "%u%c%u", v->analog_mhz, QUAD_SYM_RSSI, db);
+        else quad_line(rows[k++], "%u", v->analog_mhz);
     }
-    if (v->digital_kind && n <= 2) {
-        const char *kind = v->digital_kind == SCOUT_RF_O4 ? "O4" : v->digital_kind == SCOUT_RF_AVATAR ? "WS" : "?";
+    if (v->digital_kind && k <= 1) {
+        quad_line(rows[k++], "DV %s", v->digital_kind == SCOUT_RF_O4 ? "O4" : v->digital_kind == SCOUT_RF_AVATAR ? "WS" : "?");
         db = quad_db(v->digital_contrast > INT32_MAX ? INT32_MAX : (int32_t)v->digital_contrast);
-        if (db) quad_line(out[n++], "DV %s %c%u", kind, QUAD_SYM_RSSI, db);
-        else quad_line(out[n++], "DV %s", kind);
-        quad_line(out[n++], "   %u", v->digital_mhz);
+        if (db) quad_line(rows[k++], "%u%c%u", v->digital_mhz, QUAD_SYM_RSSI, db);
+        else quad_line(rows[k++], "%u", v->digital_mhz);
     }
-    if ((v->elrs || v->dji) && n < 4) quad_line(out[n++], "RC%s%s", v->elrs ? " ELRS" : "", v->dji ? " DJI" : "");
+    /* RC fits 7 characters only for one type; both show as RC 2. */
+    if ((v->elrs || v->dji) && k < 3) quad_line(rows[k++], v->elrs && v->dji ? "RC 2" : v->elrs ? "RC ELRS" : "RC DJI");
     /* Remote ID counts recent reports, not aircraft: one drone broadcasts many. */
-    if (v->rid && n < 4) quad_line(out[n++], "RID %u", v->rid > 9 ? 9 : v->rid);
-    if (!n) quad_line(out[n++], v->own.mhz ? "RWR CLR" : "RWR CLR NOVTX");
+    if (v->rid && k < 3) quad_line(rows[k++], "RID %u", v->rid > 9 ? 9 : v->rid);
+    if (!k && !v->own.mhz) quad_line(out[n++], "NOVTX");
+    for (unsigned i = 0; i < k; i++) {
+        if (blink_off) quad_line(out[n++], "");
+        else strcpy(out[n++], rows[i]);
+    }
     while (n < 4) quad_line(out[n++], "");
 }
 /* Startup zeroing. For QUAD_ZERO_US after boot (and after the FC reports a new VTX channel, or "RWR ZERO")
@@ -170,23 +182,27 @@ static void quad_selftest(void) {
     const quad_own_t analog = quad_own_link(5806, false, 0, 0), digital = quad_own_link(5800, true, 0, 0);
     char l[4][17];
     assert(analog.width == 20 && analog.skip == 30 && digital.width == 40 && digital.skip == 10);
-    quad_lines(&(quad_view_t){.own = analog, .elrs = true}, l);
-    assert(!strcmp(l[0], "RC ELRS") && !strcmp(l[1], " ") && !strcmp(l[3], " "));
-    quad_lines(&(quad_view_t){.own = analog}, l);
-    assert(!strcmp(l[0], "RWR CLR") && !strcmp(l[1], " ") && !strcmp(l[3], " "));
-    quad_lines(&(quad_view_t){0}, l);
-    assert(!strcmp(l[0], "RWR CLR NOVTX"));
-    quad_lines(&(quad_view_t){.own = analog, .analog_name = "R3", .analog_mhz = 5732, .analog_strength = 1600, .rid = 2}, l);
-    assert(!strcmp(l[0], "AV R3 \x01" "16") && !strcmp(l[1], "   5732") && !strcmp(l[2], "RID 2") && !strcmp(l[3], " "));
-    /* AV and DV fill all four lines; RC and RID do not fit and are dropped. Unknown strength = no number. */
+    quad_lines(&(quad_view_t){.own = analog}, false, l);
+    assert(!strcmp(l[0], "RFWR") && !strcmp(l[1], " ") && !strcmp(l[3], " "));
+    quad_lines(&(quad_view_t){0}, false, l);
+    assert(!strcmp(l[0], "RFWR") && !strcmp(l[1], "NOVTX"));
+    quad_lines(&(quad_view_t){.own = analog, .zeroing = true, .zero_left = 4, .elrs = true}, false, l);
+    assert(!strcmp(l[0], "RFWR") && !strcmp(l[1], "ZEROING") && !strcmp(l[2], "4") && !strcmp(l[3], " "));
+    quad_lines(&(quad_view_t){.own = analog, .analog_name = "R3", .analog_mhz = 5732, .analog_strength = 2150, .rid = 2}, false, l);
+    assert(!strcmp(l[0], "RFWR") && !strcmp(l[1], "AV R3") && !strcmp(l[2], "5732\x01" "21") && !strcmp(l[3], "RID 2"));
+    quad_lines(&(quad_view_t){.own = analog, .analog_name = "R3", .analog_mhz = 5732, .analog_strength = 2150, .rid = 2}, true, l);
+    assert(!strcmp(l[0], "RFWR") && !strcmp(l[1], " ") && !strcmp(l[2], " ") && !strcmp(l[3], " "));   /* blink off */
+    /* One video contact fits; a second (DV) and RC/RID beyond line 4 are dropped. Unknown strength = no number. */
     quad_lines(&(quad_view_t){.own = analog, .analog_name = "F1", .analog_mhz = 5740, .analog_strength = INT32_MIN,
                               .digital_kind = SCOUT_RF_AVATAR, .digital_mhz = 5795, .digital_contrast = 3500,
-                              .rid = 12, .elrs = true}, l);
-    assert(!strcmp(l[0], "AV F1") && !strcmp(l[1], "   5740") && !strcmp(l[2], "DV WS \x01" "35") && !strcmp(l[3], "   5795"));
-    quad_lines(&(quad_view_t){.own = analog, .rid = 12, .elrs = true, .dji = true}, l);
-    assert(!strcmp(l[0], "RC ELRS DJI") && !strcmp(l[1], "RID 9"));
-    quad_lines(&(quad_view_t){.own = analog, .zeroing = true, .elrs = true}, l);
-    assert(!strcmp(l[0], "RWR ZEROING") && !strcmp(l[1], " "));
+                              .rid = 12, .elrs = true}, false, l);
+    assert(!strcmp(l[1], "AV F1") && !strcmp(l[2], "5740") && !strcmp(l[3], "RC ELRS"));
+    quad_lines(&(quad_view_t){.own = analog, .digital_kind = SCOUT_RF_O4, .digital_mhz = 5795, .digital_contrast = 1400}, false, l);
+    assert(!strcmp(l[1], "DV O4") && !strcmp(l[2], "5795\x01" "14"));
+    quad_lines(&(quad_view_t){.own = analog, .rid = 12, .elrs = true, .dji = true}, false, l);
+    assert(!strcmp(l[1], "RC 2") && !strcmp(l[2], "RID 9"));
+    for (unsigned i = 0; i < 4; i++) assert(strlen(l[i]) <= QUAD_COLS);
+
     quad_zero_t z;
     quad_zero_start(&z, 0);
     assert(z.until == QUAD_ZERO_US && z.spots == 0);
