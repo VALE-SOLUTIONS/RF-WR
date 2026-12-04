@@ -87,7 +87,7 @@ function finish(s){s.contacts=(s.analog?1:0)+(s.digital?1:0)+(s.elrs?1:0)+(s.dji
  return s}
 
 /* ---- Version 5 (threat list v2) helpers: channel names, adjacency, power-up zeroing, first-seen blink ---- */
-const ADJ_MHZ=45,ZERO_MS=30000,NEW_MS=3000;   // zeroing: 30 s, as in the firmware
+const ADJ_MHZ=45,ZERO_MS=10000,NEW_MS=3000;   // zeroing: 10 s, as in the firmware
 const BANDS={R:[5658,5695,5732,5769,5806,5843,5880,5917],A:[5865,5845,5825,5805,5785,5765,5745,5725],B:[5733,5752,5771,5790,5809,5828,5847,5866],E:[5705,5685,5665,5645,5885,5905,5925,5945],F:[5740,5760,5780,5800,5820,5840,5860,5880]};
 function chName(mhz){let best='?',d=1e9;for(const b of 'RAFBE')BANDS[b].forEach((f,i)=>{const e=Math.abs(f-mhz);if(e<d){d=e;best=b+(i+1)}});return d<=3?best:'?'}
 let zeroAt=null;const firstSeen=new Map();
@@ -108,16 +108,18 @@ const VARIANTS=[
   fields:s=>{const parts=[s.analog?'A1':'',s.digital?'D1':'',(s.elrs||s.dji)?'C'+((s.elrs?1:0)+(s.dji?1:0)):'',s.rid?'R'+s.rid:''].filter(Boolean);
    return [{text:parts.length?'RWR '+parts.join(' '):'RWR CLR',y:3,center:true},{text:s.hazard?'!OVERLAP '+s.overlapMHz:'',y:4,center:true,blink:true}]}},
  {id:'list',name:'3 · RFWR block (firmware)',
-  desc:'<b>What the Mini sends now.</b> A 7-column block right of Betaflight\'s horizon sidebar (bar at column 21, rows 3–9), columns 22–28 (column 0 was cut off by overscan on the NeutronRC quad). <b>RFWR</b> always shows. After power-up: ZEROING and a countdown. Clear: nothing else. Contacts blink like Betaflight warnings: AV/DV with the channel, then frequency, RSSI glyph and dB (not dBm); RC and RID one line each. One video contact plus one more line fits.',need:'',fw:true,
-  fields:(s,now)=>{const out=[{text:'RFWR'}],rows=[],kind=k=>k==='AVT'?'WS':k,str=h=>h.bars?RSSI+h.bars:'';
-   if(zeroAt!==null&&now-zeroAt<ZERO_MS)out.push({text:'ZEROING'},{text:String(Math.ceil((ZERO_MS-(now-zeroAt))/1000))});
+  desc:'<b>What the Mini sends now.</b> A block right of Betaflight\'s horizon sidebar (bar at column 21, rows 3–9), columns 22–28; DETECTED runs into column 29. After power-up: RFWR, ZEROING and a 10 s countdown. Then RFWR ON (NOVTX under it when the own channel is unknown). A contact blinks slowly (1 s on, 0.5 s off) on lines 2–3 with DETECTED below: AV/DV with the channel, then frequency, RSSI glyph and dB (not dBm); or RC and RID one line each.',need:'',fw:true,
+  fields:(s,now)=>{const out=[],rows=[],kind=k=>k==='AVT'?'WS':k,str=h=>h.bars?RSSI+h.bars:'';
+   if(zeroAt!==null&&now-zeroAt<ZERO_MS)out.push({text:'RFWR'},{text:'ZEROING'},{text:String(Math.ceil((ZERO_MS-(now-zeroAt))/1000))});
    else{
+    out.push({text:'RFWR ON'});
     if(s.analog){rows.push('AV '+s.analog.name,s.analog.mhz+str(s.analog))}
-    if(s.digital&&rows.length<=1){rows.push('DV '+kind(s.digital.kind),s.digital.mhz+str(s.digital))}
-    if((s.elrs||s.dji)&&rows.length<3)rows.push(s.elrs&&s.dji?'RC 2':s.elrs?'RC ELRS':'RC DJI');
-    if(s.rid&&rows.length<3)rows.push('RID '+Math.min(s.rid,9));   // reports, not aircraft
+    if(s.digital&&!rows.length){rows.push('DV '+kind(s.digital.kind),s.digital.mhz+str(s.digital))}
+    if((s.elrs||s.dji)&&rows.length<2)rows.push(s.elrs&&s.dji?'RC 2':s.elrs?'RC ELRS':'RC DJI');
+    if(s.rid&&rows.length<2)rows.push('RID '+Math.min(s.rid,9));   // reports, not aircraft
     if(!rows.length&&!s.own)out.push({text:'NOVTX'});
-    rows.slice(0,3).forEach(r=>out.push({text:r,blink:true}));
+    rows.slice(0,2).forEach(r=>out.push({text:r,blink:true}));
+    if(rows.length){while(out.length<3)out.push({text:''});out.push({text:'DETECTED',blink:true})}
    }
    return out.map((r,i)=>({...r,x:22,y:3+i}))}}, {id:'corners',name:'4 · Corner tags',
   desc:'<b>One fixed spot per signal type</b>, so you learn where to glance: analog upper left, digital upper right, RC lower left, Remote ID lower right. Nothing shows when the band is clear.',need:'Needs: one field per type in the firmware; all four positions moved on the FC.',
@@ -204,7 +206,7 @@ function draw(now){
  if($('base').checked){text('BAT 15.8V',1,1);text('03:24',24,1);text('LQ 99',1,2);text('R7:5880',22,2);text('+',14,6)
   // Betaflight horizon sidebars at their default position (14,6): columns 7 and 21, rows 3-9
   c.strokeStyle='#fff';c.lineWidth=2;for(let y=3;y<=9;y++)for(const x of [7,21]){const px=left+x*cw+cw/2,py=top+(y+.5)*ch;c.beginPath();c.moveTo(px-5,py);c.lineTo(px+5,py);c.stroke()}}
- const blinkOn=reduced.matches||Math.floor(now/500)%2===0;   // 2 Hz: the Mini can resend every 250 ms
+ const blinkOn=reduced.matches||now%1500<1000;   // firmware blink: 1 s on, 0.5 s off
  for(const f of fields().list){
   if(!f.text.trim())continue;
   if($('outline').checked){c.strokeStyle='#c8ff9f';c.lineWidth=1;c.strokeRect(left+f.x*cw-2,top+f.y*ch+1,f.text.length*cw+4,ch-2)}

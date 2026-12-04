@@ -99,45 +99,49 @@ static unsigned quad_db(int32_t contrast) {
     return contrast >= 9900 ? 99 : (unsigned)contrast / 100;
 }
 
-/* OSD block: custom messages 1-4 in the 7-column strip left of Betaflight's horizon sidebar (bar at column 7,
- * rows 3-9 for the default sidebar position 14,6), so every line is at most QUAD_COLS characters.
- * Line 1 is always RFWR. While zeroing: ZEROING and the seconds left. Clear: nothing else, or NOVTX when the
- * own channel is unknown. Contacts, most urgent first, blink like Betaflight warnings (blink_off blanks them):
- * a video contact is "AV R3" then "5732<RSSI>21"; RC and RID take one line each; what does not fit is dropped. */
+/* OSD block: custom messages 1-4 at column 22, rows 3-6, right of Betaflight's horizon sidebar (bar at column 21,
+ * rows 3-9 for the default sidebar position 14,6), so lines are at most QUAD_COLS characters; DETECTED (8) runs
+ * into column 29. While zeroing: RFWR, ZEROING and the seconds left. Then line 1 is RFWR ON (line 2 NOVTX,
+ * steady, when the own channel is unknown and nothing is detected). Contacts take lines 2-3, most urgent first: a video contact is "AV R3" then
+ * "5732<RSSI>21"; else RC and RID one line each. Line 4 reads DETECTED. Contacts and DETECTED blink
+ * (blink_off blanks them); what does not fit is dropped. */
 #define QUAD_COLS 7
+#define QUAD_BLINK_ON_US 1000000LL    /* slow blink, easy to read: 1 s on, 0.5 s off */
+#define QUAD_BLINK_PERIOD_US 1500000LL
 static void quad_lines(const quad_view_t *v, bool blink_off, char out[4][17]) {
-    unsigned n = 1, db;
-    char rows[3][17];
-    unsigned k = 0;
-    quad_line(out[0], "RFWR");
+    unsigned db, k = 0;
+    char rows[2][17];
     if (v->zeroing) {
+        quad_line(out[0], "RFWR");
         quad_line(out[1], "ZEROING");
         quad_line(out[2], "%u", v->zero_left);
         quad_line(out[3], "");
         return;
     }
+    quad_line(out[0], "RFWR ON");
     if (v->analog_name) {
         quad_line(rows[k++], "AV %s", v->analog_name);
         db = quad_db(v->analog_strength);
         if (db) quad_line(rows[k++], "%u%c%u", v->analog_mhz, QUAD_SYM_RSSI, db);
         else quad_line(rows[k++], "%u", v->analog_mhz);
     }
-    if (v->digital_kind && k <= 1) {
+    if (v->digital_kind && !k) {
         quad_line(rows[k++], "DV %s", v->digital_kind == SCOUT_RF_O4 ? "O4" : v->digital_kind == SCOUT_RF_AVATAR ? "WS" : "?");
         db = quad_db(v->digital_contrast > INT32_MAX ? INT32_MAX : (int32_t)v->digital_contrast);
         if (db) quad_line(rows[k++], "%u%c%u", v->digital_mhz, QUAD_SYM_RSSI, db);
         else quad_line(rows[k++], "%u", v->digital_mhz);
     }
     /* RC fits 7 characters only for one type; both show as RC 2. */
-    if ((v->elrs || v->dji) && k < 3) quad_line(rows[k++], v->elrs && v->dji ? "RC 2" : v->elrs ? "RC ELRS" : "RC DJI");
+    if ((v->elrs || v->dji) && k < 2) quad_line(rows[k++], v->elrs && v->dji ? "RC 2" : v->elrs ? "RC ELRS" : "RC DJI");
     /* Remote ID counts recent reports, not aircraft: one drone broadcasts many. */
-    if (v->rid && k < 3) quad_line(rows[k++], "RID %u", v->rid > 9 ? 9 : v->rid);
-    if (!k && !v->own.mhz) quad_line(out[n++], "NOVTX");
-    for (unsigned i = 0; i < k; i++) {
-        if (blink_off) quad_line(out[n++], "");
-        else strcpy(out[n++], rows[i]);
+    if (v->rid && k < 2) quad_line(rows[k++], "RID %u", v->rid > 9 ? 9 : v->rid);
+    if (!k && !v->own.mhz) quad_line(rows[0], "NOVTX");   /* steady: the own-channel skip is off */
+    for (unsigned i = 0; i < 2; i++) {
+        if (!k && !v->own.mhz && !i) strcpy(out[1], rows[0]);
+        else if (i < k && !blink_off) strcpy(out[1 + i], rows[i]);
+        else quad_line(out[1 + i], "");
     }
-    while (n < 4) quad_line(out[n++], "");
+    quad_line(out[3], k && !blink_off ? "DETECTED" : "");
 }
 /* Startup zeroing. For QUAD_ZERO_US after boot (and after the FC reports a new VTX channel, or "RWR ZERO")
  * every detection is learned instead of shown: the own VTX's spurious emissions (bench: analog locks and an
@@ -145,7 +149,7 @@ static void quad_lines(const quad_view_t *v, bool blink_off, char out[4][17]) {
  * ELRS. Afterwards a hit within QUAD_ZERO_NEAR_MHZ of a learned spot stays hidden unless it is QUAD_ZERO_MARGIN
  * stronger, and control-link types seen while zeroing stay hidden. Limit: a real transmitter on during
  * zeroing is learned too, and other ELRS pilots are hidden once our own ELRS is (ELRS hops, no frequency). */
-#define QUAD_ZERO_US 30000000LL
+#define QUAD_ZERO_US 10000000LL   /* ~one scan pass; may miss a link heard only in the control phase */
 #define QUAD_ZERO_NEAR_MHZ 10
 #define QUAD_ZERO_MARGIN 1000     /* 0.01 dB: 10 dB */
 #define QUAD_ZERO_SPOTS 12
@@ -183,26 +187,25 @@ static void quad_selftest(void) {
     char l[4][17];
     assert(analog.width == 20 && analog.skip == 30 && digital.width == 40 && digital.skip == 10);
     quad_lines(&(quad_view_t){.own = analog}, false, l);
-    assert(!strcmp(l[0], "RFWR") && !strcmp(l[1], " ") && !strcmp(l[3], " "));
+    assert(!strcmp(l[0], "RFWR ON") && !strcmp(l[1], " ") && !strcmp(l[3], " "));
     quad_lines(&(quad_view_t){0}, false, l);
-    assert(!strcmp(l[0], "RFWR") && !strcmp(l[1], "NOVTX"));
+    assert(!strcmp(l[0], "RFWR ON") && !strcmp(l[1], "NOVTX") && !strcmp(l[3], " "));
     quad_lines(&(quad_view_t){.own = analog, .zeroing = true, .zero_left = 4, .elrs = true}, false, l);
     assert(!strcmp(l[0], "RFWR") && !strcmp(l[1], "ZEROING") && !strcmp(l[2], "4") && !strcmp(l[3], " "));
     quad_lines(&(quad_view_t){.own = analog, .analog_name = "R3", .analog_mhz = 5732, .analog_strength = 2150, .rid = 2}, false, l);
-    assert(!strcmp(l[0], "RFWR") && !strcmp(l[1], "AV R3") && !strcmp(l[2], "5732\x01" "21") && !strcmp(l[3], "RID 2"));
+    assert(!strcmp(l[0], "RFWR ON") && !strcmp(l[1], "AV R3") && !strcmp(l[2], "5732\x01" "21") && !strcmp(l[3], "DETECTED"));
     quad_lines(&(quad_view_t){.own = analog, .analog_name = "R3", .analog_mhz = 5732, .analog_strength = 2150, .rid = 2}, true, l);
-    assert(!strcmp(l[0], "RFWR") && !strcmp(l[1], " ") && !strcmp(l[2], " ") && !strcmp(l[3], " "));   /* blink off */
-    /* One video contact fits; a second (DV) and RC/RID beyond line 4 are dropped. Unknown strength = no number. */
+    assert(!strcmp(l[0], "RFWR ON") && !strcmp(l[1], " ") && !strcmp(l[2], " ") && !strcmp(l[3], " "));   /* blink off */
+    /* One video contact fills lines 2-3; DV, RC and RID are dropped. Unknown strength = no number. */
     quad_lines(&(quad_view_t){.own = analog, .analog_name = "F1", .analog_mhz = 5740, .analog_strength = INT32_MIN,
                               .digital_kind = SCOUT_RF_AVATAR, .digital_mhz = 5795, .digital_contrast = 3500,
                               .rid = 12, .elrs = true}, false, l);
-    assert(!strcmp(l[1], "AV F1") && !strcmp(l[2], "5740") && !strcmp(l[3], "RC ELRS"));
+    assert(!strcmp(l[1], "AV F1") && !strcmp(l[2], "5740") && !strcmp(l[3], "DETECTED"));
     quad_lines(&(quad_view_t){.own = analog, .digital_kind = SCOUT_RF_O4, .digital_mhz = 5795, .digital_contrast = 1400}, false, l);
     assert(!strcmp(l[1], "DV O4") && !strcmp(l[2], "5795\x01" "14"));
     quad_lines(&(quad_view_t){.own = analog, .rid = 12, .elrs = true, .dji = true}, false, l);
-    assert(!strcmp(l[1], "RC 2") && !strcmp(l[2], "RID 9"));
-    for (unsigned i = 0; i < 4; i++) assert(strlen(l[i]) <= QUAD_COLS);
-
+    assert(!strcmp(l[1], "RC 2") && !strcmp(l[2], "RID 9") && !strcmp(l[3], "DETECTED"));
+    for (unsigned i = 0; i < 3; i++) assert(strlen(l[i]) <= QUAD_COLS);
     quad_zero_t z;
     quad_zero_start(&z, 0);
     assert(z.until == QUAD_ZERO_US && z.spots == 0);
@@ -269,7 +272,7 @@ static bool quad_command(const char *line) {
     }
     if (!strcmp(line, "RWR ZERO")) {
         quad_zero_start(&quad_zero, esp_timer_get_time());
-        reply("OK zeroing 30 s\n");
+        reply("OK zeroing 10 s\n");
         return true;
     }
     if (!strcmp(line, "RWR ZERO?")) {

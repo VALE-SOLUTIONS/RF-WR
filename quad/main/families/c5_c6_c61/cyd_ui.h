@@ -2687,7 +2687,7 @@ static void quad_step(int64_t now) {
     v.zeroing = zeroing;
     v.zero_left = zeroing ? (unsigned)((quad_zero.until - now + 999999) / 1000000) : 0;
     char lines[4][17];
-    quad_lines(&v, (now / QUAD_SEND_US) & 1, lines);   /* contacts blink at 2 Hz, like Betaflight warnings */
+    quad_lines(&v, now % QUAD_BLINK_PERIOD_US >= QUAD_BLINK_ON_US, lines);   /* slow blink: 1 s on, 0.5 s off */
     const bool refresh = now >= next_refresh;
     if (refresh) next_refresh = now + QUAD_REFRESH_US;
     for (unsigned i = 0; i < 4; i++) {
