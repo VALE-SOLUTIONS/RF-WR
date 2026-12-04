@@ -48,6 +48,8 @@ The four messages form a **threat list** down the left edge (column 1, rows 4–
 
 Strength is drawn like Betaflight's RSSI: its antenna glyph (`SYM_RSSI`, byte 0x01, shown as ⏉ here) and a number. The number is **dB over the noise floor, not dBm**: the C5 isn't calibrated for absolute power, so a higher number simply means stronger or closer. A clear band shows `RWR CLR`. Whatever doesn't fit in four lines is dropped. Preview it in `tools/analog-osd-simulator.html`; with a C5 on USB, **Connect C5 (live)** shows the real lines without an FC.
 
+**Startup zeroing:** for the first 30 s after power-up the OSD shows `RWR ZEROING` while the C5 learns what your own quad emits: your VTX's spurious copies on other channels and your own ELRS. After that, hits near a learned frequency stay hidden unless they get 10 dB stronger, and control links seen while zeroing stay hidden. Power up with your own VTX and radio on and nobody else's gear running. `RWR ZERO` on the USB console zeros again; a new VTX channel from the FC does too.
+
 Every two seconds the C5 reads the FC's VTX frequency and type (`MSP_VTX_CONFIG`), or you can set the own link by hand on the USB console (`RWR OWN 5806 A`, `RWR OWN 5795 D`). Detections on your own link are skipped, using a wider skip for digital links. Without a VTX frequency, a clear band reads `RWR CLR NOVTX` and overlap warnings are off. See [Own link](docs/quad-hookup.md#own-link).
 
 See [docs/quad-hookup.md](docs/quad-hookup.md) for analog and digital VTX hookup, the UART budget, known problems and the plan.
