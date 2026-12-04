@@ -61,7 +61,7 @@ Docs: `README.md`, `docs/quad-hookup.md` (wiring, Betaflight setup, own-link rul
 - Custom message positions have **no CLI setting**. They are OSD elements **81–84** (`#ifdef` blocks in the enum all come after element 88, so these indices are stable). Set them with `MSP_SET_OSD_CONFIG` (85): `[element u8][pos u16][screen=1]`, then `MSP_EEPROM_WRITE` (250).
   - pos = `x | y<<5 | 0x3800`; 0x3800 = visible in OSD profiles 1–3, matching the user's other elements.
   - Saved for the old two-column layout: 81 = 14689 (x1, y11), 82 = 14721 (x1, y12), 83 = 14737 (x17, y12), 84 = 14705 (x17, y11).
-  - RFWR block saved on the NeutronRC AIO: column 22, rows 3-6: 81 = 14454, 82 = 14486, 83 = 14518, 84 = 14550. Nearby items: vbat 22,1, altitude 23,2. Confirmed in full in goggles 2026-12-03.
+  - RFWR block saved on the NeutronRC AIO: column 22, rows 3-6: 81 = 14454, 82 = 14486, 83 = 14518, 84 = 14550. Nearby items: vbat 22,1, altitude 23,2. Confirmed in full in goggles 2026-12-03. With the 10 s zeroing (2026-12-03): a second VTX on R5 was flagged as `AV A4` / `5805<RSSI>24` / `DETECTED` right after zeroing (true positive), and `DETECTED` shows in full at column 22-29. That zeroing learned only 5725 (the 30 s runs also learned 5740), so a 5740 false alert may return; lengthen QUAD_ZERO_US to ~20 s if it does.
 - `MSP_OSD_CONFIG` (84) replies exceed 255 bytes. Use **MSP v2** (16-bit length), not v1 (jumbo frames).
 - `MSP2_GET_TEXT` does **not** handle the custom message types, so the FC's received text can't be read back.
 - `serialpassthrough` with a **number** uses the 0-based port id (4 = UART5). Use the name: `serialpassthrough UART4 115200`. The FC stays bridged until it restarts.
