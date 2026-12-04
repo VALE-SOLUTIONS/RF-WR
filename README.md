@@ -45,7 +45,8 @@ The four messages form a **threat list** down the left edge (column 1, rows 4–
 | 2 | `DV O4 ⏉14` then `   5795` | Digital video (`O4` DJI, `WS` Walksnail, `?` unknown) |
 | 1 | `RC ELRS`, `RC ELRS DJI` | ELRS or DJI-like control links |
 | 1 | `RID 2` | Remote ID reports in the last 30 s (reports, not aircraft) |
- bars (1–4 `#`) are relative contrast over the noise floor (3–30 dB), so more bars means stronger or closer, not a distance. A clear band shows `RWR CLR`. Whatever doesn't fit in four lines is dropped. Preview it in `tools/analog-osd-simulator.html`; with a C5 on USB, **Connect C5 (live)** shows the real lines without an FC.
+
+Strength is drawn like Betaflight's RSSI: its antenna glyph (`SYM_RSSI`, byte 0x01, shown as ⏉ here) and a number. The number is **dB over the noise floor, not dBm**: the C5 isn't calibrated for absolute power, so a higher number simply means stronger or closer. A clear band shows `RWR CLR`. Whatever doesn't fit in four lines is dropped. Preview it in `tools/analog-osd-simulator.html`; with a C5 on USB, **Connect C5 (live)** shows the real lines without an FC.
 
 Every two seconds the C5 reads the FC's VTX frequency and type (`MSP_VTX_CONFIG`), or you can set the own link by hand on the USB console (`RWR OWN 5806 A`, `RWR OWN 5795 D`). Detections on your own link are skipped, using a wider skip for digital links. Without a VTX frequency, a clear band reads `RWR CLR NOVTX` and overlap warnings are off. See [Own link](docs/quad-hookup.md#own-link).
 
