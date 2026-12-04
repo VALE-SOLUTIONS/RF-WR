@@ -39,13 +39,13 @@ In `dist/RF-WR.html`, press **Connect C5** and pick the XIAO's port to swap the 
 
 The four messages form a small **RFWR block** at column 22, rows 3–6: a 7-character strip right of Betaflight's horizon sidebar, which sits at column 21, rows 3–9 in its default position. (Column 0, left of the other bar, is cut off by overscan on analog.)
 
-- After power-up: `RFWR`, `ZEROING` and a 20-second countdown (two scan passes).
+- After power-up: `RFWR`, `ZEROING` and a 10-second countdown.
 - Then line 1 reads `RFWR ON` (`NOVTX` under it when the own channel is unknown).
 - A contact blinks slowly (1 s on, 0.5 s off) on lines 2–3, with `DETECTED` on line 4. Each frequency gets one name, by band order Raceband, Fatshark, A, B, E (so 5805 and 5806 both read `R5 5806`). A video contact is `AV R3` (or `DV O4`/`WS`/`?`), then the frequency with Betaflight's RSSI glyph and dB over the noise floor, e.g. `5732⏉21` (not dBm: the C5 isn't calibrated). Without video, `RC ELRS`/`RC DJI`/`RC 2` and `RID 2` (Remote ID reports, not aircraft) take one line each. What doesn't fit is dropped. `DETECTED` is 8 characters and runs into column 29.
 
 Preview it in `tools/analog-osd-simulator.html` (version 3); with a C5 on USB, **Connect C5 (live)** shows the real lines without an FC.
 
-**Startup zeroing:** for the first 20 s after power-up the OSD shows `ZEROING` while the C5 learns what your own quad emits: your VTX's spurious copies on other channels and your own ELRS. After that, hits near a learned frequency stay hidden unless they get 15 dB stronger, and control links seen while zeroing stay hidden. Power up with your own VTX and radio on and nobody else's gear running. `RWR ZERO` on the USB console zeros again; a new VTX channel from the FC does too.
+**Startup zeroing:** for the first 10 s after power-up the OSD shows `ZEROING` while the C5 learns what your own quad emits: your VTX's spurious copies on other channels and your own ELRS. After that, hits near a learned frequency stay hidden unless they get 15 dB stronger, and control links seen while zeroing stay hidden. Power up with your own VTX and radio on and nobody else's gear running. `RWR ZERO` on the USB console zeros again; a new VTX channel from the FC does too.
 
 Every two seconds the C5 reads the FC's VTX frequency and type (`MSP_VTX_CONFIG`), or you can set the own link by hand on the USB console (`RWR OWN 5806 A`, `RWR OWN 5795 D`). Detections on your own link are skipped, using a wider skip for digital links. Without a VTX frequency the block shows `NOVTX` and your own channel isn't skipped. See [Own link](docs/quad-hookup.md#own-link).
 

@@ -173,7 +173,7 @@ static void quad_lines(const quad_view_t *v, bool blink_off, char out[4][17]) {
  * ELRS. Afterwards a hit within QUAD_ZERO_NEAR_MHZ of a learned spot stays hidden unless it is QUAD_ZERO_MARGIN
  * stronger, and control-link types seen while zeroing stay hidden. Limit: a real transmitter on during
  * zeroing is learned too, and other ELRS pilots are hidden once our own ELRS is (ELRS hops, no frequency). */
-#define QUAD_ZERO_US 20000000LL   /* two scan passes: 10 s (one pass) learned 5725 but missed the 5740 ghost */
+#define QUAD_ZERO_US 10000000LL   /* ~one scan pass: enough since every shortlisted channel is learned; ELRS may need another */
 #define QUAD_ZERO_NEAR_MHZ 10
 #define QUAD_ZERO_MARGIN 1500     /* 0.01 dB: 15 dB; one ghost swung 6-27 dB between locks (bench) */
 #define QUAD_ZERO_SPOTS 12
@@ -302,7 +302,7 @@ static bool quad_command(const char *line) {
     }
     if (!strcmp(line, "RWR ZERO")) {
         quad_zero_start(&quad_zero, esp_timer_get_time());
-        reply("OK zeroing 20 s\n");
+        reply("OK zeroing 10 s\n");
         return true;
     }
     if (!strcmp(line, "RWR ZERO?")) {
