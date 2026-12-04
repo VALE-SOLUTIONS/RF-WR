@@ -1,105 +1,158 @@
 # RF-WR
 
-**RF Warning Receiver** — an experimental RF awareness OSD with an F/A-18-inspired HUD, built from the FPV Scout offline simulator.
+**RF Warning Receiver**: a small ESP32-C5 board that rides on your FPV quad, listens to the airwaves around you and puts what it hears into your **Betaflight OSD**: other pilots' analog or digital video, RC links and Remote ID. It only listens; it never transmits on the radio.
 
-Current version: **0.1.0 prototype**. All observations and flight data are simulated. Hardware integration and frequency hopping are future research, not implemented features.
+Status: **experimental**. Bench-tested on a real quad (NeutronRC AT32F435 AIO, Betaflight 2026.6.2, analog video) and confirmed in goggles. Not yet flight-tested.
 
-![RF-WR cockpit preview](docs/preview.png)
+![RF-WR in the Betaflight OSD: zeroing at power-up, all clear, and another pilot's VTX detected](docs/img/osd-states.svg)
 
-## Try it
+## What you see in the goggles
 
-Download this repository and open **[dist/RF-WR.html](dist/RF-WR.html)** in desktop Chrome or Edge. The file runs offline, makes no HTTP requests, and needs no installation or connected radio. GitHub's file viewer shows the source; download the HTML to run it.
+RF-WR uses Betaflight's four **Custom message** lines as a small block on the right, just past the horizon bar:
 
-- **Busy spectrum:** acquire analog, digital candidate, control candidate, Remote ID, and unknown contacts.
-- **Channel overlap:** show an amber caution when assumed occupied bandwidth overlaps the configured video band.
-- **Own link only:** test manual own-link suppression.
-- **Quiet band:** watch contacts age and disappear while the scanner remains live.
-- **Pause scanner feed:** test stale-data warnings and recovery.
-- Select contacts on the scope or list. Use **Focus**, optional **Audio**, and **Acknowledge** to explore cockpit behavior.
-- Switch to **Original Scout simulator** for the inherited CYD interface and bench tools.
+| Goggles show | Meaning |
+|---|---|
+| `RFWR` / `ZEROING` / `7` | Power-up: for 10 s it learns your own quad's signals so it won't warn you about yourself |
+| `RFWR ON` | Running, nothing around |
+| `RFWR ON` / `NOVTX` | Running, but it doesn't know your own video channel (see [Options](#options)) |
+| `AV R5` / `5806⏉24` / `DETECTED` | Another **analog** VTX on R5 (5806 MHz), 24 dB above the noise floor. Blinks until it's gone |
+| `DV O4` / `5795⏉14` | **Digital** video: `O4` DJI, `WS` Walksnail, `?` unknown |
+| `RC ELRS`, `RC DJI`, `RC 2` | Another pilot's **RC link** (2 = both kinds) |
+| `RID 2` | **Remote ID** broadcasts heard recently (reports, not a count of drones) |
 
-The circular scope uses **frequency sectors and relative simulated strength**. It does not show emitter bearing or physical range. Own tags are manual; classifications are hypotheses, not authenticated identities. A contact can combine multiple emitters, and overlap does not establish interference.
+- **⏉** is Betaflight's own RSSI antenna symbol. The number after it is dB above the noise floor: bigger means stronger or closer. It is **not dBm**, since the C5 isn't calibrated.
+- Each frequency always gets the same name, picked in band order R, F, A, B, E. A VTX on 5805 or 5806 MHz always reads `R5 5806`.
+- There is room for one video contact, or an RC line plus a RID line. The most urgent wins.
 
-## XIAO ESP32-C5 scanner (experimental)
+## What you need
 
-`firmware/` is an ESP-IDF v6.0.2 app for the Seeed XIAO ESP32-C5. It listens passively (it never transmits) on 41 Wi-Fi channels across 2.4 GHz and 5 GHz, including 5.8 GHz up to channel 177 / 5885 MHz. It stays 50 ms on each channel, so one sweep takes about 2 s. For each channel it prints one `RWR [...]` JSON line on the USB console:
+| Part | Notes |
+|---|---|
+| **ESP32-C5 board** | NiceMCU ESP32-C5 Mini (tested) or Seeed XIAO ESP32-C5 |
+| **Flight controller** | Betaflight **4.5 or later** with one free UART |
+| **Analog video** | An FC with an analog OSD chip (AT7456E / MAX7456). Digital systems are untested |
+| **3 wires** (4 in the air) | TX, RX, GND, plus 5 V once it's mounted |
 
-- **Wi-Fi activity** (`unknown`): the frame count and the strongest RSSI during the dwell.
-- **Remote ID beacon** (`rid`): ASTM F3411 vendor IEs in Wi-Fi beacons, with the Basic ID decoded when present. It is unauthenticated.
+## Quick start
 
-```sh
-idf.py -C firmware set-target esp32c5 build flash
-```
+### 1. Flash the C5
 
-In `dist/RF-WR.html`, press **Connect C5** and pick the XIAO's port to swap the simulated feed for the live one. This bench scanner only sees 802.11 frames. For analog, digital, control-link and Bluetooth Remote ID detection, use the quad build below.
-
-## RF-WR quad: warnings in the Betaflight OSD (experimental)
-
-`quad/` is the [FPV Scout](https://github.com/VALE-SOLUTIONS/FPV-Scout) firmware (`espsoup/` at `fc0ea99`), built headless for a XIAO ESP32-C5 mounted on the quad. It runs Scout's all-signal scan and writes the results to Betaflight's four **Custom message** OSD elements over MSP, so they show in the pilot's existing OSD. The scan is the same one the CYD's main menu runs: analog video sweep and lock, DJI O4 / Avatar / unknown digital, ELRS and DJI-like control links, and Remote ID over Wi-Fi beacon, NAN and BLE. Nothing transmits except the MSP UART.
-
-The four messages form a small **RFWR block** at column 22, rows 3–6: a 7-character strip right of Betaflight's horizon sidebar, which sits at column 21, rows 3–9 in its default position. (Column 0, left of the other bar, is cut off by overscan on analog.)
-
-- After power-up: `RFWR`, `ZEROING` and a 10-second countdown.
-- Then line 1 reads `RFWR ON` (`NOVTX` under it when the own channel is unknown).
-- A contact blinks slowly (1 s on, 0.5 s off) on lines 2–3, with `DETECTED` on line 4. Each frequency gets one name, by band order Raceband, Fatshark, A, B, E (so 5805 and 5806 both read `R5 5806`). A video contact is `AV R3` (or `DV O4`/`WS`/`?`), then the frequency with Betaflight's RSSI glyph and dB over the noise floor, e.g. `5732⏉21` (not dBm: the C5 isn't calibrated). Without video, `RC ELRS`/`RC DJI`/`RC 2` and `RID 2` (Remote ID reports, not aircraft) take one line each. What doesn't fit is dropped. `DETECTED` is 8 characters and runs into column 29.
-
-Preview it in `tools/analog-osd-simulator.html` (version 3); with a C5 on USB, **Connect C5 (live)** shows the real lines without an FC.
-
-**Startup zeroing:** for the first 10 s after power-up the OSD shows `ZEROING` while the C5 learns what your own quad emits: your VTX's spurious copies on other channels and your own ELRS. After that, hits near a learned frequency stay hidden unless they get 15 dB stronger, and control links seen while zeroing stay hidden. Power up with your own VTX and radio on and nobody else's gear running. `RWR ZERO` on the USB console zeros again; a new VTX channel from the FC does too.
-
-Every two seconds the C5 reads the FC's VTX frequency and type (`MSP_VTX_CONFIG`), or you can set the own link by hand on the USB console (`RWR OWN 5806 A`, `RWR OWN 5795 D`). Detections on your own link are skipped, using a wider skip for digital links. Without a VTX frequency the block shows `NOVTX` and your own channel isn't skipped. See [Own link](docs/quad-hookup.md#own-link).
-
-See [docs/quad-hookup.md](docs/quad-hookup.md) for analog and digital VTX hookup, the UART budget, known problems and the plan.
-
-**Wiring:** XIAO D6 (GPIO11, TX) to an FC UART RX pad, D7 (GPIO12, RX) to that UART's TX pad, plus GND and 5 V. Leave D0, D1, D8, D9 and D10 unconnected: the radio capture drives them as outputs.
-
-**Betaflight 4.5 or later:** in the Ports tab, enable **MSP** on that UART at 115200. In the OSD tab, place **Custom message 1–4**. The messages live in FC RAM and are never saved; the C5 re-sends them every 2 s.
+You need [ESP-IDF v6.0.2](https://docs.espressif.com/projects/esp-idf/en/v6.0.2/esp32c5/get-started/) and Rust 1.100.0 with the `riscv32imac-unknown-none-elf` target. For the **NiceMCU C5 Mini**:
 
 ```powershell
-$env:RUSTUP_TOOLCHAIN = '1.100.0'   # plus: rustup target add riscv32imac-unknown-none-elf
-idf.py -C quad -B quad/build-quad -DIDF_TARGET=esp32c5 "-DSDKCONFIG=quad/build-quad/sdkconfig" "-DSDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.defaults.esp32c5;sdkconfig.defaults.cyd-c5;sdkconfig.defaults.quad" build flash
+$env:RUSTUP_TOOLCHAIN = '1.100.0'
+idf.py -C quad -B quad/build-nicemcu -DIDF_TARGET=esp32c5 "-DSDKCONFIG=quad/build-nicemcu/sdkconfig" "-DSDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.defaults.esp32c5;sdkconfig.defaults.cyd-c5;sdkconfig.defaults.quad;sdkconfig.defaults.nicemcu" build
 ```
 
-The USB console prints `RWR quad selftest OK` at boot and an `RWR OSD n "..."` line whenever a message changes. That makes it a bench check without an FC.
+Then hold **BOOT**, tap **RST** and release **BOOT** to enter download mode, and flash:
 
-**Limits:** these results are hypotheses, the same as on the CYD. The C5 has one radio, so a full analog, digital, control and Remote ID cycle takes about 8 s (bench: 23 passes in about 3 minutes, 0 errors). Send `SCOUT?` on the USB console to see the current phase and pass count. Your own VTX transmits close to the C5's antenna and will desensitise it on 5.8 GHz. How much is unmeasured, so separate the antennas as far as the frame allows. This build has not yet flown or been tested against a real FC.
-
-## Development
-
-Python 3 and Node.js 18+ are sufficient for the build and model checks. No third-party packages are required.
-
-```sh
-python scripts/build.py
-node tests/model.test.cjs
+```powershell
+cd quad/build-nicemcu
+python -m esptool --chip esp32c5 -p COM37 --before no-reset --after watchdog-reset write-flash "@flash_args"
 ```
 
-The builder assembles the vendored Scout simulator and editable RF-WR sources into the checked-in standalone HTML. Rebuild `dist/RF-WR.html` whenever changing `src/`.
+Use your board's COM port. For the XIAO, use the build dir `quad/build-quad` and leave `;sdkconfig.defaults.nicemcu` off the end.
 
-For the browser checks, install Google Chrome and run:
+### 2. Wire it to the flight controller
 
-```sh
-node tests/browser.test.mjs
+Power everything off first. TX goes to RX, and RX goes to TX:
+
+| C5 Mini header | XIAO pin | Flight controller |
+|---|---|---|
+| **TX** (GPIO11) | D6 | **RX** pad of a free UART |
+| **RX** (GPIO12) | D7 | **TX** pad of the same UART |
+| **GND** | GND | **GND** |
+| 5V (vin) | 5V | **5V**, once it's on the quad |
+
+- On the bench, power the C5 from its own USB and leave the 5 V wire off.
+- XIAO: leave D0, D1, D8, D9 and D10 unconnected. The radio capture drives them.
+- Example: NeutronRC AT32F435 AIO, UART2: pads **R2** and **T2** on the right edge, with **5** and **G** directly above them.
+
+### 3. Set up Betaflight
+
+1. **Ports tab:** turn on **Configuration/MSP** for that UART at **115200**, then save.
+2. **OSD tab:** switch on **Custom message 1–4** and drag them into a column, one under the other. The recommended spot is just right of the horizon bar (column 22, rows 3–6).
+
+Or let the script place them for you. Close the Configurator first:
+
+```powershell
+.\tools\bf-msp\osd-place.ps1 -Port COM45                    # column 22, rows 3-6
+.\tools\bf-msp\osd-place.ps1 -Port COM45 -Column 1 -Row 9    # anywhere else
 ```
 
-Set `CHROME_PATH` if Chrome is installed elsewhere. Tests use an isolated headless profile and save screenshots/results under `.test-output/`, which is ignored by Git. Windows Chrome is verified; other platforms have not been tested.
+Keep every line clear of the screen edges. Analog goggles crop the outer column, so text in column 0 loses its first letter.
 
-## Source layout
+### 4. Power up
 
-| Path | Purpose |
+1. Turn on **your own radio**, then plug in the battery. Have **nobody else's** VTX or radio running.
+2. Watch `ZEROING` count down from 10. RF-WR learns your VTX's stray emissions on other channels, and your ELRS link.
+3. `RFWR ON` means it's watching. Anything new now appears under it and blinks with `DETECTED`.
+
+### 5. Check it
+
+Turn on a second VTX on another channel. Within a scan pass (about 8 s) you should see it, e.g. `AV R5` / `5806⏉24` / `DETECTED`.
+
+## Options
+
+**Your own video channel** is found automatically. Betaflight reports the VTX frequency it set over SmartAudio or IRC Tramp, and RF-WR ignores anything within ±30 MHz of it. If your FC doesn't know the channel (button-set VTX, DJI, no VTX table), the OSD shows `NOVTX`. Set the channel by hand on the C5's USB console instead (any serial terminal at 115200):
+
+| Command | Does |
 |---|---|
-| `src/rwr-model.js` | Contact confirmation, overlap, acknowledgment, freshness, aging and expiry |
-| `src/rwr-ui.js` | Simulated observations, scope, selection, controls and tones |
-| `src/rwr.css` / `src/rwr-markup.html` | Cockpit layout and HUD |
-| `vendor/FPV-Scout-Offline-Simulator.html` | Unmodified upstream simulator snapshot |
-| `scripts/build.py` | Standalone HTML assembly |
-| `tests/` | Model and browser behavior checks |
-| `dist/RF-WR.html` | Ready-to-run offline prototype |
+| `RWR OWN 5806 A` | My VTX is analog on 5806 MHz (saved across reboots) |
+| `RWR OWN 5795 D` | My VTX is digital on 5795 MHz |
+| `RWR OWN OFF` | Forget it; use what Betaflight reports |
+| `RWR OWN?` | Show which channel is in use |
+| `RWR ZERO` | Zero again now (10 s) |
+| `RWR ZERO?` | List the frequencies learned while zeroing |
+| `SCOUT?` | Scanner status: phase, passes, errors |
 
-## Validation and next steps
+**Zeroing** runs at every power-up, and again whenever Betaflight reports a new VTX channel. Anything heard near a learned frequency stays hidden unless it comes back at least **15 dB stronger**: a quad flying right next to you still breaks through.
 
-Local model and Chrome checks cover contact confirmation, own filtering, warnings, acknowledgment, data staleness, aging/expiry, scope and list selection, audio synthesis, Focus, inherited analog scanning/settings, mobile layout, and offline behavior. Audio generation is checked; physical speaker output is not.
+## Try it without a quad
 
-Development priorities are to refine the cockpit UX, define an observation feed from Scout, measure scan timing and false alerts on hardware, and integrate the display into fpvOS. The only hardware input is the XIAO C5 Wi-Fi scanner above; there is no radar detection, direction finding, automatic channel switching, or frequency hopping.
+Open [`tools/analog-osd-simulator.html`](tools/analog-osd-simulator.html) in Chrome or Edge. Version 3 is the flashed layout.
+
+- **Simulated:** pick a situation (clear band, analog VTX, everything at once) and see exactly what the goggles would show, horizon bars included.
+- **Live:** with the C5 on USB, press **Connect C5 (live)** to see its real OSD lines without a flight controller.
+
+## Troubleshooting
+
+| You see | Try |
+|---|---|
+| `CUSTOM_MSG1`-`4` in the goggles | Betaflight isn't getting text: check TX→RX and RX→TX, and that MSP is on for that UART |
+| Text cut off at the screen edge | Move the fields one column in (`osd-place.ps1 -Column`) |
+| `NOVTX` | Set your channel with `RWR OWN <mhz> A` |
+| A contact that isn't there (often near your own channel) | Your own VTX's stray emissions: power-cycle to zero again with only your own gear on |
+| `RC ELRS` with only your own radio on | Zeroing missed your link: turn the radio on before the battery, or send `RWR ZERO` |
+| Flashing fails with "Write timeout" | The C5 is running; put it in download mode (BOOT + RST) first |
+| `Access is denied` on the COM port | Another program holds it, such as the Betaflight Configurator or RGB software |
+
+## Limits
+
+- **Detections are best guesses**, not verified identities. One contact can be two transmitters.
+- **One radio, one band at a time.** A full pass over analog, digital, RC and Remote ID takes about 8 s, so new signals take a few seconds to show and to clear.
+- **Your own VTX is very close and very loud.** Signals right next to your channel stay hidden, and zeroing hides anything that happened to be on while it learned. Another pilot's ELRS is hidden once yours is learned, because ELRS hops channels.
+- **Not flight-tested.** The effect of your own VTX at full power in flight is unmeasured. Keep the antennas apart.
+
+## More in this repository
+
+| Path | What |
+|---|---|
+| [`quad/`](quad/) | The firmware above (FPV Scout's scanner, built headless with `CONFIG_SCOUT_QUAD`) |
+| [`docs/quad-hookup.md`](docs/quad-hookup.md) | Detailed hookup for analog and digital VTXs, UART budget, own-link rules |
+| [`dist/RF-WR.html`](dist/RF-WR.html) | Offline browser HUD with an F/A-18-style scope. Download and open it in Chrome; **Connect C5** reads the bench scanner below |
+| [`firmware/`](firmware/) | A small passive Wi-Fi and Remote ID bench scanner for the XIAO ESP32-C5 (`idf.py -C firmware set-target esp32c5 build flash`) |
+| [`tools/bf-msp/`](tools/bf-msp/) | Betaflight MSP helper scripts (OSD placement, UART passthrough) |
+
+### Developing the browser HUD
+
+Python 3 and Node.js 18+ are enough; no third-party packages are needed.
+
+```sh
+python scripts/build.py          # rebuild dist/RF-WR.html after changing src/
+node tests/model.test.cjs
+node tests/browser.test.mjs      # needs Google Chrome; set CHROME_PATH if it's elsewhere
+```
 
 ## Attribution and license
 

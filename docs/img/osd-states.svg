@@ -1,0 +1,167 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1164" height="301" viewBox="0 0 1164 301" role="img" aria-label="RF-WR in the Betaflight OSD: power-up zeroing, all clear, and a detected VTX">
+<style>.osd{font:bold 14px "Courier New",monospace;fill:#fff;stroke:#000;stroke-width:3px;paint-order:stroke}.rf{fill:#fff}.dim{fill:#fff;opacity:.55}.cap{font:600 13px system-ui,sans-serif;fill:#24292f}.note{font:12px system-ui,sans-serif;fill:#57606a}.glyph{fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;filter:drop-shadow(0 0 1px #000)}</style>
+<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7d9fae"/><stop offset=".5" stop-color="#b9c4ad"/><stop offset=".5" stop-color="#5f7647"/><stop offset="1" stop-color="#4c5f39"/></linearGradient></defs>
+<text class="cap" x="0" y="18" font-size="13">1  Power-up: learning your own quad</text>
+<rect x="0" y="34" width="376" height="237" rx="6" fill="url(#sky)"/>
+<text class="osd" opacity=".6" x="278.0" y="72.5" text-anchor="middle">1</text>
+<text class="osd" opacity=".6" x="290.0" y="72.5" text-anchor="middle">6</text>
+<text class="osd" opacity=".6" x="302.0" y="72.5" text-anchor="middle">.</text>
+<text class="osd" opacity=".6" x="314.0" y="72.5" text-anchor="middle">4</text>
+<text class="osd" opacity=".6" x="326.0" y="72.5" text-anchor="middle">V</text>
+<text class="osd" opacity=".6" x="290.0" y="89.5" text-anchor="middle">1</text>
+<text class="osd" opacity=".6" x="302.0" y="89.5" text-anchor="middle">2</text>
+<text class="osd" opacity=".6" x="314.0" y="89.5" text-anchor="middle">M</text>
+<text class="osd" opacity=".6" x="26.0" y="72.5" text-anchor="middle">-</text>
+<text class="osd" opacity=".6" x="38.0" y="72.5" text-anchor="middle">6</text>
+<text class="osd" opacity=".6" x="50.0" y="72.5" text-anchor="middle">1</text>
+<text class="osd" opacity=".6" x="26.0" y="242.5" text-anchor="middle">L</text>
+<text class="osd" opacity=".6" x="38.0" y="242.5" text-anchor="middle">Q</text>
+<text class="osd" opacity=".6" x="62.0" y="242.5" text-anchor="middle">9</text>
+<text class="osd" opacity=".6" x="74.0" y="242.5" text-anchor="middle">9</text>
+<text class="osd" opacity=".6" x="26.0" y="259.5" text-anchor="middle">R</text>
+<text class="osd" opacity=".6" x="38.0" y="259.5" text-anchor="middle">7</text>
+<text class="osd" opacity=".6" x="50.0" y="259.5" text-anchor="middle">:</text>
+<text class="osd" opacity=".6" x="62.0" y="259.5" text-anchor="middle">5</text>
+<text class="osd" opacity=".6" x="74.0" y="259.5" text-anchor="middle">8</text>
+<text class="osd" opacity=".6" x="86.0" y="259.5" text-anchor="middle">8</text>
+<text class="osd" opacity=".6" x="98.0" y="259.5" text-anchor="middle">0</text>
+<line x1="94.0" y1="101.5" x2="102.0" y2="101.5" stroke="#fff" stroke-width="2" opacity=".7"/>
+<line x1="94.0" y1="118.5" x2="102.0" y2="118.5" stroke="#fff" stroke-width="2" opacity=".7"/>
+<line x1="94.0" y1="135.5" x2="102.0" y2="135.5" stroke="#fff" stroke-width="2" opacity=".7"/>
+<line x1="94.0" y1="152.5" x2="102.0" y2="152.5" stroke="#fff" stroke-width="2" opacity=".7"/>
+<line x1="94.0" y1="169.5" x2="102.0" y2="169.5" stroke="#fff" stroke-width="2" opacity=".7"/>
+<line x1="94.0" y1="186.5" x2="102.0" y2="186.5" stroke="#fff" stroke-width="2" opacity=".7"/>
+<line x1="94.0" y1="203.5" x2="102.0" y2="203.5" stroke="#fff" stroke-width="2" opacity=".7"/>
+<line x1="262.0" y1="101.5" x2="270.0" y2="101.5" stroke="#fff" stroke-width="2" opacity=".7"/>
+<line x1="262.0" y1="118.5" x2="270.0" y2="118.5" stroke="#fff" stroke-width="2" opacity=".7"/>
+<line x1="262.0" y1="135.5" x2="270.0" y2="135.5" stroke="#fff" stroke-width="2" opacity=".7"/>
+<line x1="262.0" y1="152.5" x2="270.0" y2="152.5" stroke="#fff" stroke-width="2" opacity=".7"/>
+<line x1="262.0" y1="169.5" x2="270.0" y2="169.5" stroke="#fff" stroke-width="2" opacity=".7"/>
+<line x1="262.0" y1="186.5" x2="270.0" y2="186.5" stroke="#fff" stroke-width="2" opacity=".7"/>
+<line x1="262.0" y1="203.5" x2="270.0" y2="203.5" stroke="#fff" stroke-width="2" opacity=".7"/>
+<text class="osd" x="182.0" y="157.5" text-anchor="middle">+</text>
+<text class="osd" x="278.0" y="106.5" text-anchor="middle">R</text>
+<text class="osd" x="290.0" y="106.5" text-anchor="middle">F</text>
+<text class="osd" x="302.0" y="106.5" text-anchor="middle">W</text>
+<text class="osd" x="314.0" y="106.5" text-anchor="middle">R</text>
+<text class="osd" x="278.0" y="123.5" text-anchor="middle">Z</text>
+<text class="osd" x="290.0" y="123.5" text-anchor="middle">E</text>
+<text class="osd" x="302.0" y="123.5" text-anchor="middle">R</text>
+<text class="osd" x="314.0" y="123.5" text-anchor="middle">O</text>
+<text class="osd" x="326.0" y="123.5" text-anchor="middle">I</text>
+<text class="osd" x="338.0" y="123.5" text-anchor="middle">N</text>
+<text class="osd" x="350.0" y="123.5" text-anchor="middle">G</text>
+<text class="osd" x="278.0" y="140.5" text-anchor="middle">7</text>
+<text class="note" x="0" y="289" font-size="12">Counts down 10 s; keep other pilots' gear off</text>
+<text class="cap" x="394" y="18" font-size="13">2  All clear</text>
+<rect x="394" y="34" width="376" height="237" rx="6" fill="url(#sky)"/>
+<text class="osd" opacity=".6" x="672.0" y="72.5" text-anchor="middle">1</text>
+<text class="osd" opacity=".6" x="684.0" y="72.5" text-anchor="middle">6</text>
+<text class="osd" opacity=".6" x="696.0" y="72.5" text-anchor="middle">.</text>
+<text class="osd" opacity=".6" x="708.0" y="72.5" text-anchor="middle">4</text>
+<text class="osd" opacity=".6" x="720.0" y="72.5" text-anchor="middle">V</text>
+<text class="osd" opacity=".6" x="684.0" y="89.5" text-anchor="middle">1</text>
+<text class="osd" opacity=".6" x="696.0" y="89.5" text-anchor="middle">2</text>
+<text class="osd" opacity=".6" x="708.0" y="89.5" text-anchor="middle">M</text>
+<text class="osd" opacity=".6" x="420.0" y="72.5" text-anchor="middle">-</text>
+<text class="osd" opacity=".6" x="432.0" y="72.5" text-anchor="middle">6</text>
+<text class="osd" opacity=".6" x="444.0" y="72.5" text-anchor="middle">1</text>
+<text class="osd" opacity=".6" x="420.0" y="242.5" text-anchor="middle">L</text>
+<text class="osd" opacity=".6" x="432.0" y="242.5" text-anchor="middle">Q</text>
+<text class="osd" opacity=".6" x="456.0" y="242.5" text-anchor="middle">9</text>
+<text class="osd" opacity=".6" x="468.0" y="242.5" text-anchor="middle">9</text>
+<text class="osd" opacity=".6" x="420.0" y="259.5" text-anchor="middle">R</text>
+<text class="osd" opacity=".6" x="432.0" y="259.5" text-anchor="middle">7</text>
+<text class="osd" opacity=".6" x="444.0" y="259.5" text-anchor="middle">:</text>
+<text class="osd" opacity=".6" x="456.0" y="259.5" text-anchor="middle">5</text>
+<text class="osd" opacity=".6" x="468.0" y="259.5" text-anchor="middle">8</text>
+<text class="osd" opacity=".6" x="480.0" y="259.5" text-anchor="middle">8</text>
+<text class="osd" opacity=".6" x="492.0" y="259.5" text-anchor="middle">0</text>
+<line x1="488.0" y1="101.5" x2="496.0" y2="101.5" stroke="#fff" stroke-width="2" opacity=".7"/>
+<line x1="488.0" y1="118.5" x2="496.0" y2="118.5" stroke="#fff" stroke-width="2" opacity=".7"/>
+<line x1="488.0" y1="135.5" x2="496.0" y2="135.5" stroke="#fff" stroke-width="2" opacity=".7"/>
+<line x1="488.0" y1="152.5" x2="496.0" y2="152.5" stroke="#fff" stroke-width="2" opacity=".7"/>
+<line x1="488.0" y1="169.5" x2="496.0" y2="169.5" stroke="#fff" stroke-width="2" opacity=".7"/>
+<line x1="488.0" y1="186.5" x2="496.0" y2="186.5" stroke="#fff" stroke-width="2" opacity=".7"/>
+<line x1="488.0" y1="203.5" x2="496.0" y2="203.5" stroke="#fff" stroke-width="2" opacity=".7"/>
+<line x1="656.0" y1="101.5" x2="664.0" y2="101.5" stroke="#fff" stroke-width="2" opacity=".7"/>
+<line x1="656.0" y1="118.5" x2="664.0" y2="118.5" stroke="#fff" stroke-width="2" opacity=".7"/>
+<line x1="656.0" y1="135.5" x2="664.0" y2="135.5" stroke="#fff" stroke-width="2" opacity=".7"/>
+<line x1="656.0" y1="152.5" x2="664.0" y2="152.5" stroke="#fff" stroke-width="2" opacity=".7"/>
+<line x1="656.0" y1="169.5" x2="664.0" y2="169.5" stroke="#fff" stroke-width="2" opacity=".7"/>
+<line x1="656.0" y1="186.5" x2="664.0" y2="186.5" stroke="#fff" stroke-width="2" opacity=".7"/>
+<line x1="656.0" y1="203.5" x2="664.0" y2="203.5" stroke="#fff" stroke-width="2" opacity=".7"/>
+<text class="osd" x="576.0" y="157.5" text-anchor="middle">+</text>
+<text class="osd" x="672.0" y="106.5" text-anchor="middle">R</text>
+<text class="osd" x="684.0" y="106.5" text-anchor="middle">F</text>
+<text class="osd" x="696.0" y="106.5" text-anchor="middle">W</text>
+<text class="osd" x="708.0" y="106.5" text-anchor="middle">R</text>
+<text class="osd" x="732.0" y="106.5" text-anchor="middle">O</text>
+<text class="osd" x="744.0" y="106.5" text-anchor="middle">N</text>
+<text class="note" x="394" y="289" font-size="12">Nothing else on screen until a contact appears</text>
+<text class="cap" x="788" y="18" font-size="13">3  Another pilot's VTX on R5</text>
+<rect x="788" y="34" width="376" height="237" rx="6" fill="url(#sky)"/>
+<text class="osd" opacity=".6" x="1066.0" y="72.5" text-anchor="middle">1</text>
+<text class="osd" opacity=".6" x="1078.0" y="72.5" text-anchor="middle">6</text>
+<text class="osd" opacity=".6" x="1090.0" y="72.5" text-anchor="middle">.</text>
+<text class="osd" opacity=".6" x="1102.0" y="72.5" text-anchor="middle">4</text>
+<text class="osd" opacity=".6" x="1114.0" y="72.5" text-anchor="middle">V</text>
+<text class="osd" opacity=".6" x="1078.0" y="89.5" text-anchor="middle">1</text>
+<text class="osd" opacity=".6" x="1090.0" y="89.5" text-anchor="middle">2</text>
+<text class="osd" opacity=".6" x="1102.0" y="89.5" text-anchor="middle">M</text>
+<text class="osd" opacity=".6" x="814.0" y="72.5" text-anchor="middle">-</text>
+<text class="osd" opacity=".6" x="826.0" y="72.5" text-anchor="middle">6</text>
+<text class="osd" opacity=".6" x="838.0" y="72.5" text-anchor="middle">1</text>
+<text class="osd" opacity=".6" x="814.0" y="242.5" text-anchor="middle">L</text>
+<text class="osd" opacity=".6" x="826.0" y="242.5" text-anchor="middle">Q</text>
+<text class="osd" opacity=".6" x="850.0" y="242.5" text-anchor="middle">9</text>
+<text class="osd" opacity=".6" x="862.0" y="242.5" text-anchor="middle">9</text>
+<text class="osd" opacity=".6" x="814.0" y="259.5" text-anchor="middle">R</text>
+<text class="osd" opacity=".6" x="826.0" y="259.5" text-anchor="middle">7</text>
+<text class="osd" opacity=".6" x="838.0" y="259.5" text-anchor="middle">:</text>
+<text class="osd" opacity=".6" x="850.0" y="259.5" text-anchor="middle">5</text>
+<text class="osd" opacity=".6" x="862.0" y="259.5" text-anchor="middle">8</text>
+<text class="osd" opacity=".6" x="874.0" y="259.5" text-anchor="middle">8</text>
+<text class="osd" opacity=".6" x="886.0" y="259.5" text-anchor="middle">0</text>
+<line x1="882.0" y1="101.5" x2="890.0" y2="101.5" stroke="#fff" stroke-width="2" opacity=".7"/>
+<line x1="882.0" y1="118.5" x2="890.0" y2="118.5" stroke="#fff" stroke-width="2" opacity=".7"/>
+<line x1="882.0" y1="135.5" x2="890.0" y2="135.5" stroke="#fff" stroke-width="2" opacity=".7"/>
+<line x1="882.0" y1="152.5" x2="890.0" y2="152.5" stroke="#fff" stroke-width="2" opacity=".7"/>
+<line x1="882.0" y1="169.5" x2="890.0" y2="169.5" stroke="#fff" stroke-width="2" opacity=".7"/>
+<line x1="882.0" y1="186.5" x2="890.0" y2="186.5" stroke="#fff" stroke-width="2" opacity=".7"/>
+<line x1="882.0" y1="203.5" x2="890.0" y2="203.5" stroke="#fff" stroke-width="2" opacity=".7"/>
+<line x1="1050.0" y1="101.5" x2="1058.0" y2="101.5" stroke="#fff" stroke-width="2" opacity=".7"/>
+<line x1="1050.0" y1="118.5" x2="1058.0" y2="118.5" stroke="#fff" stroke-width="2" opacity=".7"/>
+<line x1="1050.0" y1="135.5" x2="1058.0" y2="135.5" stroke="#fff" stroke-width="2" opacity=".7"/>
+<line x1="1050.0" y1="152.5" x2="1058.0" y2="152.5" stroke="#fff" stroke-width="2" opacity=".7"/>
+<line x1="1050.0" y1="169.5" x2="1058.0" y2="169.5" stroke="#fff" stroke-width="2" opacity=".7"/>
+<line x1="1050.0" y1="186.5" x2="1058.0" y2="186.5" stroke="#fff" stroke-width="2" opacity=".7"/>
+<line x1="1050.0" y1="203.5" x2="1058.0" y2="203.5" stroke="#fff" stroke-width="2" opacity=".7"/>
+<text class="osd" x="970.0" y="157.5" text-anchor="middle">+</text>
+<text class="osd" x="1066.0" y="106.5" text-anchor="middle">R</text>
+<text class="osd" x="1078.0" y="106.5" text-anchor="middle">F</text>
+<text class="osd" x="1090.0" y="106.5" text-anchor="middle">W</text>
+<text class="osd" x="1102.0" y="106.5" text-anchor="middle">R</text>
+<text class="osd" x="1126.0" y="106.5" text-anchor="middle">O</text>
+<text class="osd" x="1138.0" y="106.5" text-anchor="middle">N</text>
+<text class="osd" x="1066.0" y="123.5" text-anchor="middle">A</text>
+<text class="osd" x="1078.0" y="123.5" text-anchor="middle">V</text>
+<text class="osd" x="1102.0" y="123.5" text-anchor="middle">R</text>
+<text class="osd" x="1114.0" y="123.5" text-anchor="middle">5</text>
+<text class="osd" x="1066.0" y="140.5" text-anchor="middle">5</text>
+<text class="osd" x="1078.0" y="140.5" text-anchor="middle">8</text>
+<text class="osd" x="1090.0" y="140.5" text-anchor="middle">0</text>
+<text class="osd" x="1102.0" y="140.5" text-anchor="middle">6</text>
+<path class="glyph" d="M1114.0 141.5 V133.5 M1110.0 129.5 L1114.0 133.5 L1118.0 129.5"/>
+<text class="osd" x="1126.0" y="140.5" text-anchor="middle">2</text>
+<text class="osd" x="1138.0" y="140.5" text-anchor="middle">4</text>
+<text class="osd" x="1066.0" y="157.5" text-anchor="middle">D</text>
+<text class="osd" x="1078.0" y="157.5" text-anchor="middle">E</text>
+<text class="osd" x="1090.0" y="157.5" text-anchor="middle">T</text>
+<text class="osd" x="1102.0" y="157.5" text-anchor="middle">E</text>
+<text class="osd" x="1114.0" y="157.5" text-anchor="middle">C</text>
+<text class="osd" x="1126.0" y="157.5" text-anchor="middle">T</text>
+<text class="osd" x="1138.0" y="157.5" text-anchor="middle">E</text>
+<text class="osd" x="1150.0" y="157.5" text-anchor="middle">D</text>
+<text class="note" x="788" y="289" font-size="12">Lines 2-4 blink; strength = RSSI glyph + dB over noise</text>
+</svg>

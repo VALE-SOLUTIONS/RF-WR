@@ -1,5 +1,9 @@
 # Place Betaflight Custom message 1-4 (OSD elements 81-84) over MSP and save, then read back.
-param([string]$Port = 'COM36')
+# Default: the RFWR block, one line per row at column 22, rows 3-6 (right of the horizon sidebar).
+# Example: .\osd-place.ps1 -Port COM45            or   .\osd-place.ps1 -Port COM45 -Column 1 -Row 9
+# Close the Betaflight Configurator (or disconnect it) first: it holds the FC's COM port.
+param([Parameter(Mandatory)][string]$Port, [int]$Column = 22, [int]$Row = 3)
+if ($Column -lt 0 -or $Column -gt 29 -or $Row -lt 0 -or $Row + 3 -gt 15) { throw "Column 0-29 and rows $Row-$($Row + 3) must fit the OSD grid." }
 $p = New-Object System.IO.Ports.SerialPort $Port, 115200
 $p.ReadTimeout = 300; $p.WriteTimeout = 3000; $p.DtrEnable = $true
 $p.Open()
@@ -50,10 +54,12 @@ function Get-OsdItems {
 }
 
 $before = Get-OsdItems
-if ($before.Count -ne 98 -or $before[21] -ne 14665) { throw "Unexpected OSD layout (items=$($before.Count), item21=$($before[21])); not writing." }
+# Custom messages are elements 81-84 in every Betaflight 2025+ build (optional elements come after 88).
+if ($before.Count -lt 89) { throw "Unexpected OSD layout (items=$($before.Count)); not writing." }
+"before 81..84: $($before[81..84] -join ', ')"
 
 $profiles = 0x3800  # visible in OSD profiles 1-3, like the existing elements
-$place = @(@(81, 1, 11), @(84, 17, 11), @(82, 1, 12), @(83, 17, 12))   # element, x, y
+$place = @(for ($i = 0; $i -lt 4; $i++) { ,@((81 + $i), $Column, ($Row + $i)) })   # element, x, y
 foreach ($e in $place) {
     $addr, $x, $y = $e
     if ($null -eq $x -or $null -eq $y) { throw "missing position for element $addr" }
