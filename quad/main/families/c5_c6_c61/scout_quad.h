@@ -99,6 +99,27 @@ static unsigned quad_db(int32_t contrast) {
     return contrast >= 9900 ? 99 : (unsigned)contrast / 100;
 }
 
+/* One name per frequency. The scanner's channel list holds every band, so one VTX could show as A4 (5805)
+ * on one pass and R5 (5806) on the next. Pick by fixed band priority (Raceband, Fatshark, A, B, E) among
+ * channels within 3 MHz, and show that channel's frequency, so a VTX keeps one name. */
+static void quad_channel(unsigned mhz, char name[3], unsigned *shown_mhz) {
+    static const char bands[] = "RFABE";
+    static const uint16_t table[5][8] = {
+        {5658, 5695, 5732, 5769, 5806, 5843, 5880, 5917},   /* R */
+        {5740, 5760, 5780, 5800, 5820, 5840, 5860, 5880},   /* F */
+        {5865, 5845, 5825, 5805, 5785, 5765, 5745, 5725},   /* A */
+        {5733, 5752, 5771, 5790, 5809, 5828, 5847, 5866},   /* B */
+        {5705, 5685, 5665, 5645, 5885, 5905, 5925, 5945},   /* E */
+    };
+    for (unsigned b = 0; b < 5; b++)
+        for (unsigned c = 0; c < 8; c++)
+            if (quad_distance(table[b][c], mhz) <= 3) {
+                name[0] = bands[b]; name[1] = (char)('1' + c); name[2] = '\0';
+                *shown_mhz = table[b][c];
+                return;
+            }
+    strcpy(name, "?"); *shown_mhz = mhz;
+}
 /* OSD block: custom messages 1-4 at column 22, rows 3-6, right of Betaflight's horizon sidebar (bar at column 21,
  * rows 3-9 for the default sidebar position 14,6), so lines are at most QUAD_COLS characters; DETECTED (8) runs
  * into column 29. While zeroing: RFWR, ZEROING and the seconds left. Then line 1 is RFWR ON (line 2 NOVTX,
@@ -120,10 +141,13 @@ static void quad_lines(const quad_view_t *v, bool blink_off, char out[4][17]) {
     }
     quad_line(out[0], "RFWR ON");
     if (v->analog_name) {
-        quad_line(rows[k++], "AV %s", v->analog_name);
+        char name[3];
+        unsigned mhz;
+        quad_channel(v->analog_mhz, name, &mhz);
+        quad_line(rows[k++], "AV %s", name);
         db = quad_db(v->analog_strength);
-        if (db) quad_line(rows[k++], "%u%c%u", v->analog_mhz, QUAD_SYM_RSSI, db);
-        else quad_line(rows[k++], "%u", v->analog_mhz);
+        if (db) quad_line(rows[k++], "%u%c%u", mhz, QUAD_SYM_RSSI, db);
+        else quad_line(rows[k++], "%u", mhz);
     }
     if (v->digital_kind && !k) {
         quad_line(rows[k++], "DV %s", v->digital_kind == SCOUT_RF_O4 ? "O4" : v->digital_kind == SCOUT_RF_AVATAR ? "WS" : "?");
@@ -149,7 +173,7 @@ static void quad_lines(const quad_view_t *v, bool blink_off, char out[4][17]) {
  * ELRS. Afterwards a hit within QUAD_ZERO_NEAR_MHZ of a learned spot stays hidden unless it is QUAD_ZERO_MARGIN
  * stronger, and control-link types seen while zeroing stay hidden. Limit: a real transmitter on during
  * zeroing is learned too, and other ELRS pilots are hidden once our own ELRS is (ELRS hops, no frequency). */
-#define QUAD_ZERO_US 10000000LL   /* ~one scan pass; may miss a link heard only in the control phase */
+#define QUAD_ZERO_US 20000000LL   /* two scan passes: 10 s (one pass) learned 5725 but missed the 5740 ghost */
 #define QUAD_ZERO_NEAR_MHZ 10
 #define QUAD_ZERO_MARGIN 1000     /* 0.01 dB: 10 dB */
 #define QUAD_ZERO_SPOTS 12
@@ -206,7 +230,13 @@ static void quad_selftest(void) {
     quad_lines(&(quad_view_t){.own = analog, .rid = 12, .elrs = true, .dji = true}, false, l);
     assert(!strcmp(l[1], "RC 2") && !strcmp(l[2], "RID 9") && !strcmp(l[3], "DETECTED"));
     for (unsigned i = 0; i < 3; i++) assert(strlen(l[i]) <= QUAD_COLS);
-    quad_zero_t z;
+    char ch[3]; unsigned chm;
+    quad_channel(5805, ch, &chm); assert(!strcmp(ch, "R5") && chm == 5806);   /* A4 and R5 read the same */
+    quad_channel(5806, ch, &chm); assert(!strcmp(ch, "R5") && chm == 5806);
+    quad_channel(5740, ch, &chm); assert(!strcmp(ch, "F1") && chm == 5740);
+    quad_channel(5733, ch, &chm); assert(!strcmp(ch, "R3") && chm == 5732);   /* R3 beats B1 */
+    quad_channel(5725, ch, &chm); assert(!strcmp(ch, "A8") && chm == 5725);
+    quad_channel(5600, ch, &chm); assert(!strcmp(ch, "?") && chm == 5600);    quad_zero_t z;
     quad_zero_start(&z, 0);
     assert(z.until == QUAD_ZERO_US && z.spots == 0);
     quad_zero_learn(&z, 5725, 1500);
@@ -272,7 +302,7 @@ static bool quad_command(const char *line) {
     }
     if (!strcmp(line, "RWR ZERO")) {
         quad_zero_start(&quad_zero, esp_timer_get_time());
-        reply("OK zeroing 10 s\n");
+        reply("OK zeroing 20 s\n");
         return true;
     }
     if (!strcmp(line, "RWR ZERO?")) {
