@@ -2,6 +2,8 @@
 
 **RF Warning Receiver**: a small ESP32-C5 board that rides on your FPV quad, listens to the airwaves around you and puts what it hears into your **Betaflight OSD**: other pilots' analog or digital video, RC links and Remote ID. It only listens; it never transmits on the radio.
 
+**📖 [Step-by-step illustrated guide in the wiki](https://github.com/VALE-SOLUTIONS/RF-WR/wiki)**: parts, flashing, wiring, Betaflight setup, reading the OSD and troubleshooting.
+
 Status: **experimental**. Bench-tested on a real quad (NeutronRC AT32F435 AIO, Betaflight 2026.6.2, analog video) and confirmed in goggles. Not yet flight-tested.
 
 ![RF-WR in the Betaflight OSD: zeroing at power-up, all clear, and another pilot's VTX detected](docs/img/osd-states.svg)
