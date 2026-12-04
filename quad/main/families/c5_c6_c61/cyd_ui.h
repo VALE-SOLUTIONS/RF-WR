@@ -2655,17 +2655,36 @@ static void quad_step(int64_t now) {
     if (now < next_send) return;
     next_send = now + QUAD_SEND_US;
     quad_view_t v = {.own = quad_own()};
+    /* A new own channel from the FC means a new VTX picture: zero again. */
+    static uint16_t zeroed_own;
+    if (v.own.mhz != zeroed_own) { zeroed_own = v.own.mhz; quad_zero_start(&quad_zero, now); }
+    const bool zeroing = now < quad_zero.until;
+    static int64_t learned_analog_at;
     /* Re-check here too: the own link may have been set after the detection was made. */
     if (scout.all.analog_at && now - scout.all.analog_at < SCOUT_ALL_ANALOG_AGE_US) {
         const scout_channel_t ch = scout_channels[scout.all.analog_channel];
-        if (!quad_skip_analog(ch.mhz)) v.analog_name = ch.name, v.analog_mhz = ch.mhz, v.analog_strength = scout.all.analog_strength;
+        const int32_t strength = scout.all.analog_strength;
+        if (zeroing && scout.all.analog_at != learned_analog_at) {
+            quad_zero_learn(&quad_zero, ch.mhz, strength);
+            learned_analog_at = scout.all.analog_at;
+        }
+        if (!quad_skip_analog(ch.mhz) && !quad_zero_masks(&quad_zero, ch.mhz, strength))
+            v.analog_name = ch.name, v.analog_mhz = ch.mhz, v.analog_strength = strength;
     }
     const scout_rf_hit_t rf = scout.all.digital.shown;
-    if (rf.kind && rf.mhz && !quad_skip_digital(rf.mhz)) v.digital_kind = rf.kind, v.digital_mhz = rf.mhz, v.digital_width_khz = rf.width_khz, v.digital_contrast = rf.contrast;
-    v.elrs = scout.control.elrs_hops >= 2 && now - scout.control.elrs_at < 8000000;
-    v.dji = scout.control.dji_matches >= 2 && now - scout.control.dji_at < 8000000;
+    if (rf.kind && rf.mhz) {
+        const int32_t contrast = (int32_t)rf.contrast;
+        if (zeroing) quad_zero_learn(&quad_zero, rf.mhz, contrast);
+        if (!quad_skip_digital(rf.mhz) && !quad_zero_masks(&quad_zero, rf.mhz, contrast))
+            v.digital_kind = rf.kind, v.digital_mhz = rf.mhz, v.digital_width_khz = rf.width_khz, v.digital_contrast = rf.contrast;
+    }
+    const bool elrs = scout.control.elrs_hops >= 2 && now - scout.control.elrs_at < 8000000;
+    const bool dji = scout.control.dji_matches >= 2 && now - scout.control.dji_at < 8000000;
+    if (zeroing) quad_zero.elrs |= elrs, quad_zero.dji |= dji;
+    v.elrs = elrs && !quad_zero.elrs;
+    v.dji = dji && !quad_zero.dji;
     v.rid = scout_rid_recent(now);
-    char lines[4][17];
+    v.zeroing = zeroing;    char lines[4][17];
     quad_lines(&v, lines);
     const bool refresh = now >= next_refresh;
     if (refresh) next_refresh = now + QUAD_REFRESH_US;

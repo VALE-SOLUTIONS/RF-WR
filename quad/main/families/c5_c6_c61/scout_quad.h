@@ -15,6 +15,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "driver/uart.h"
+#include "esp_timer.h"
 #include "nvs.h"
 
 #define QUAD_UART UART_NUM_1
@@ -45,6 +46,7 @@ typedef struct {
     uint32_t digital_contrast;                      /* 0.01 dB, 0 = unknown */
     bool elrs, dji;
     unsigned rid;
+    bool zeroing;                                   /* startup zeroing: show only that */
 } quad_view_t;
 
 static unsigned quad_distance(unsigned a, unsigned b) { return (unsigned)abs((int)a - (int)b); }
@@ -101,6 +103,11 @@ static unsigned quad_db(int32_t contrast) {
  * channel (from the FC's SmartAudio VTX via MSP_VTX_CONFIG) is skipped before this, so no overlap line. */
 static void quad_lines(const quad_view_t *v, char out[4][17]) {
     unsigned n = 0, db;
+    if (v->zeroing) {
+        quad_line(out[0], "RWR ZEROING");
+        for (n = 1; n < 4; n++) quad_line(out[n], "");
+        return;
+    }
     if (v->analog_name) {
         db = quad_db(v->analog_strength);
         if (db) quad_line(out[n++], "AV %s %c%u", v->analog_name, QUAD_SYM_RSSI, db);
@@ -119,6 +126,45 @@ static void quad_lines(const quad_view_t *v, char out[4][17]) {
     if (v->rid && n < 4) quad_line(out[n++], "RID %u", v->rid > 9 ? 9 : v->rid);
     if (!n) quad_line(out[n++], v->own.mhz ? "RWR CLR" : "RWR CLR NOVTX");
     while (n < 4) quad_line(out[n++], "");
+}
+/* Startup zeroing. For QUAD_ZERO_US after boot (and after the FC reports a new VTX channel, or "RWR ZERO")
+ * every detection is learned instead of shown: the own VTX's spurious emissions (bench: analog locks and an
+ * "O4" 150 MHz below an own VTX on 5880, which the +-30 MHz own-channel skip cannot reach) and the quad's own
+ * ELRS. Afterwards a hit within QUAD_ZERO_NEAR_MHZ of a learned spot stays hidden unless it is QUAD_ZERO_MARGIN
+ * stronger, and control-link types seen while zeroing stay hidden. Limit: a real transmitter on during
+ * zeroing is learned too, and other ELRS pilots are hidden once our own ELRS is (ELRS hops, no frequency). */
+#define QUAD_ZERO_US 30000000LL
+#define QUAD_ZERO_NEAR_MHZ 10
+#define QUAD_ZERO_MARGIN 1000     /* 0.01 dB: 10 dB */
+#define QUAD_ZERO_SPOTS 12
+typedef struct { uint16_t mhz; int32_t strength; } quad_spot_t;
+typedef struct {
+    int64_t until;
+    quad_spot_t spot[QUAD_ZERO_SPOTS];
+    unsigned spots;
+    bool elrs, dji;
+} quad_zero_t;
+static quad_zero_t quad_zero;
+
+static void quad_zero_start(quad_zero_t *z, int64_t now) { *z = (quad_zero_t){.until = now + QUAD_ZERO_US}; }
+
+static void quad_zero_learn(quad_zero_t *z, unsigned mhz, int32_t strength) {
+    for (unsigned i = 0; i < z->spots; i++)
+        if (quad_distance(z->spot[i].mhz, mhz) <= QUAD_ZERO_NEAR_MHZ) {
+            if (strength > z->spot[i].strength) z->spot[i].strength = strength;
+            return;
+        }
+    if (z->spots < QUAD_ZERO_SPOTS) z->spot[z->spots++] = (quad_spot_t){(uint16_t)mhz, strength};
+}
+
+/* True when a hit should stay hidden. Unknown strength (INT32_MIN) cannot prove it got stronger. */
+static bool quad_zero_masks(const quad_zero_t *z, unsigned mhz, int32_t strength) {
+    for (unsigned i = 0; i < z->spots; i++) {
+        if (quad_distance(z->spot[i].mhz, mhz) > QUAD_ZERO_NEAR_MHZ) continue;
+        if (strength == INT32_MIN || z->spot[i].strength == INT32_MIN) return true;
+        if (strength < z->spot[i].strength + QUAD_ZERO_MARGIN) return true;
+    }
+    return false;
 }
 static void quad_selftest(void) {
     const quad_own_t analog = quad_own_link(5806, false, 0, 0), digital = quad_own_link(5800, true, 0, 0);
@@ -139,6 +185,18 @@ static void quad_selftest(void) {
     assert(!strcmp(l[0], "AV F1") && !strcmp(l[1], "   5740") && !strcmp(l[2], "DV WS \x01" "35") && !strcmp(l[3], "   5795"));
     quad_lines(&(quad_view_t){.own = analog, .rid = 12, .elrs = true, .dji = true}, l);
     assert(!strcmp(l[0], "RC ELRS DJI") && !strcmp(l[1], "RID 9"));
+    quad_lines(&(quad_view_t){.own = analog, .zeroing = true, .elrs = true}, l);
+    assert(!strcmp(l[0], "RWR ZEROING") && !strcmp(l[1], " "));
+    quad_zero_t z;
+    quad_zero_start(&z, 0);
+    assert(z.until == QUAD_ZERO_US && z.spots == 0);
+    quad_zero_learn(&z, 5725, 1500);
+    quad_zero_learn(&z, 5733, 2500);              /* same spot: keeps the stronger reading */
+    quad_zero_learn(&z, 5640, INT32_MIN);
+    assert(z.spots == 2 && z.spot[0].strength == 2500);
+    assert(quad_zero_masks(&z, 5728, 3000) && !quad_zero_masks(&z, 5728, 3500));   /* +10 dB breaks through */
+    assert(quad_zero_masks(&z, 5728, INT32_MIN) && !quad_zero_masks(&z, 5740, 100));
+    assert(quad_zero_masks(&z, 5645, 9000));      /* learned with unknown strength: always hidden */
     assert(quad_db(INT32_MIN) == 0 && quad_db(99) == 0 && quad_db(100) == 1 && quad_db(2080) == 20 && quad_db(12000) == 99);
     /* Overlap uses both widths: 20 + 20 MHz, then 40 + 20 MHz around a digital own link. */
     assert(quad_overlaps(analog, 5825, 20) && !quad_overlaps(analog, 5826, 20));
@@ -183,13 +241,28 @@ static bool quad_own_save(void) {
 
 /* USB console: RWR OWN <mhz> A [skip] | RWR OWN <mhz> D [width] | RWR OWN OFF | RWR OWN? */
 static bool quad_command(const char *line) {
-    char answer[120], kind, extra, manual[32], fc[32], used[32];
+    char answer[240], kind, extra, manual[32], fc[32], used[32];
     unsigned mhz, value = 0;
     if (!strcmp(line, "RWR OWN?")) {
         quad_own_describe(manual, quad_manual);
         quad_own_describe(fc, quad_fc);
         quad_own_describe(used, quad_own());
         snprintf(answer, sizeof answer, "RWR OWN using=%s manual=%s fc=%s\n", used, manual, fc);
+        reply(answer);
+        return true;
+    }
+    if (!strcmp(line, "RWR ZERO")) {
+        quad_zero_start(&quad_zero, esp_timer_get_time());
+        reply("OK zeroing 30 s\n");
+        return true;
+    }
+    if (!strcmp(line, "RWR ZERO?")) {
+        char spots[160] = "";
+        size_t at = 0;
+        for (unsigned i = 0; i < quad_zero.spots && at < sizeof spots - 16; i++)
+            at += (size_t)snprintf(spots + at, sizeof spots - at, " %u/%ld", quad_zero.spot[i].mhz, (long)quad_zero.spot[i].strength);
+        snprintf(answer, sizeof answer, "RWR ZERO %s spots=%u%s elrs=%u dji=%u\n", esp_timer_get_time() < quad_zero.until ? "active" : "done",
+                 quad_zero.spots, spots, quad_zero.elrs, quad_zero.dji);
         reply(answer);
         return true;
     }
@@ -265,6 +338,7 @@ static void quad_msp_poll(int64_t now) {
 
 static void quad_init(void) {
     quad_selftest();
+    quad_zero_start(&quad_zero, esp_timer_get_time());
     quad_own_load();
     const uart_config_t cfg = {.baud_rate = CONFIG_SCOUT_QUAD_MSP_BAUD, .data_bits = UART_DATA_8_BITS,
         .parity = UART_PARITY_DISABLE, .stop_bits = UART_STOP_BITS_1, .flow_ctrl = UART_HW_FLOWCTRL_DISABLE,
