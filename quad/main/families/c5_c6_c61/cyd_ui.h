@@ -72,7 +72,8 @@ enum { SCOUT_ALL_ANALOG, SCOUT_ALL_DIGITAL, SCOUT_ALL_CONTROL, SCOUT_ALL_RID };
 typedef struct {
     unsigned phase, analog_channel;
     int analog_polarity;
-    int64_t analog_at, rid_until;
+    int64_t analog_at, rid_until, pass_at;
+    unsigned pass;
     int32_t analog_strength;   /* scout_rssi() at the lock, 0.01 dB; INT32_MIN = unknown */
     scout_rf_track_t digital;
 } scout_all_t;
@@ -2627,6 +2628,13 @@ static void scout_all_step(int64_t now) {
 #ifdef SCOUT_RUST_CORE
         if (scout.control.step) break;
 #endif
+#if CONFIG_SCOUT_QUAD
+        if (!rust_rfwr_rid_due(all->pass++, QUAD_RID_EVERY)) {   /* skip the slow, non-urgent listen */
+            scout_start_auto(false);
+            all->phase = SCOUT_ALL_ANALOG;
+            break;
+        }
+#endif
         scout_rid_start();
         all->rid_until = esp_timer_get_time() + SCOUT_ALL_RID_US;
         all->phase = SCOUT_ALL_RID;
@@ -2643,6 +2651,12 @@ static void scout_all_step(int64_t now) {
         }
         break;
     }
+#if CONFIG_SCOUT_QUAD
+    if (previous_phase != SCOUT_ALL_ANALOG && all->phase == SCOUT_ALL_ANALOG) {
+        printf("RWR PASS %u %lld ms\n", all->pass, (long long)((now - all->pass_at) / 1000));
+        all->pass_at = now;
+    }
+#endif
     if (scout.dirty || previous_phase != all->phase) scout_draw_all(now);
 }
 

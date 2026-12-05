@@ -39,7 +39,9 @@ RF-WR uses Betaflight's four **Custom message** lines as a small block on the ri
 
 ### 1. Flash the C5
 
-You need [ESP-IDF v6.0.2](https://docs.espressif.com/projects/esp-idf/en/v6.0.2/esp32c5/get-started/) and Rust 1.100.0 with the `riscv32imac-unknown-none-elf` target. For the **NiceMCU C5 Mini**:
+**Easiest, no toolchain:** download `rfwr-flasher.html` from the latest [release](../../releases), open it in Chrome or Edge, pick your board, hold **BOOT**, tap **RST**, release **BOOT**, press **Flash**. It works offline and holds both boards' firmware.
+
+**Or build it yourself.** You need [ESP-IDF v6.0.2](https://docs.espressif.com/projects/esp-idf/en/v6.0.2/esp32c5/get-started/) and Rust 1.100.0 with the `riscv32imac-unknown-none-elf` target. For the **NiceMCU C5 Mini**:
 
 ```powershell
 $env:RUSTUP_TOOLCHAIN = '1.100.0'
@@ -132,7 +134,7 @@ Open [`tools/analog-osd-simulator.html`](tools/analog-osd-simulator.html) in Chr
 ## Limits
 
 - **Detections are best guesses**, not verified identities. One contact can be two transmitters.
-- **One radio, one band at a time.** A full pass over analog, digital, RC and Remote ID takes about 8 s, so new signals take a few seconds to show and to clear.
+- **One radio, one band at a time.** Analog, digital and RC are scanned every ~4 s pass; Remote ID listens on every 4th pass (that pass takes ~8 s), so new video and RC signals show within about 4 s and Remote ID within about 20 s.
 - **Your own VTX is very close and very loud.** Signals right next to your channel stay hidden, and zeroing hides anything that happened to be on while it learned. Another pilot's ELRS is hidden once yours is learned, because ELRS hops channels.
 - **Not flight-tested.** The effect of your own VTX at full power in flight is unmeasured. Keep the antennas apart.
 

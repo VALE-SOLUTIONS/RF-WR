@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<!-- RF-WR offline flasher. GPL-3.0-only. Bundles esptool-js (Apache-2.0, Espressif), see NOTICE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RF-WR flasher</title>
+<style>
+  body{font:16px/1.5 system-ui,sans-serif;max-width:40rem;margin:2rem auto;padding:0 1rem;background:#0b1410;color:#d6f5e0}
+  h1{font-size:1.4rem;margin:0}
+  label,select,input,button{font:inherit;display:block;margin:.5rem 0}
+  select,input[type=file]{width:100%;padding:.4rem;background:#12231b;color:inherit;border:1px solid #2f5a45}
+  button{padding:.6rem 1.2rem;background:#2ecc71;color:#06140c;border:0;font-weight:700;cursor:pointer}
+  button:disabled{opacity:.4;cursor:default}
+  progress{width:100%;height:1.2rem}
+  pre{background:#050b08;padding:.8rem;min-height:8rem;max-height:18rem;overflow:auto;white-space:pre-wrap}
+  .warn{color:#ffb454}
+</style>
+</head>
+<body>
+<h1>RF-WR flasher</h1>
+<p>Flashes the RF-WR firmware onto an ESP32-C5 over USB. Needs Chrome or Edge. Works offline.</p>
+<p id="nosupport" class="warn" hidden>This browser has no Web Serial. Use Chrome or Edge on a desktop.</p>
+
+<label for="fw">Board</label>
+<select id="fw"></select>
+<label for="file" id="filelabel" hidden>Firmware file (.bin, merged image)</label>
+<input id="file" type="file" accept=".bin" hidden>
+
+<p><b>1.</b> Plug the C5 in. <b>2.</b> Hold <b>BOOT</b>, tap <b>RST</b>, release <b>BOOT</b> (download mode). <b>3.</b> Press Flash and pick the port.</p>
+<button id="go">Flash</button>
+<progress id="bar" max="100" value="0"></progress>
+<pre id="log" aria-live="polite"></pre>
+
+<!--FIRMWARE-->
+<!--ESPTOOL_JS-->
+<script>
+const $ = id => document.getElementById(id), log = t => { $('log').textContent += t + '\n'; $('log').scrollTop = 1e9; };
+const fws = [...document.querySelectorAll('script.fw')].map(s => ({label: s.dataset.label, b64: s.textContent.trim()}));
+const sel = $('fw');
+for (const [i, f] of fws.entries()) sel.add(new Option(f.label, i));
+sel.add(new Option('Choose a file…', 'file'));
+const sync = () => { $('file').hidden = $('filelabel').hidden = sel.value !== 'file'; };
+sel.onchange = sync; if (!fws.length) sel.value = 'file'; sync();
+if (!navigator.serial) { $('nosupport').hidden = false; $('go').disabled = true; }
+
+async function image() {
+  if (sel.value !== 'file') return Uint8Array.from(atob(fws[sel.value].b64), c => c.charCodeAt(0));
+  const f = $('file').files[0];
+  if (!f) throw new Error('Choose a firmware file first.');
+  const d = new Uint8Array(await f.arrayBuffer());
+  if (d.length < 0x10000 || d[0x2000] !== 0xE9) throw new Error('Not a merged RF-WR image (no bootloader at 0x2000).');
+  return d;
+}
+
+$('go').onclick = async () => {
+  $('go').disabled = true; $('log').textContent = ''; $('bar').value = 0;
+  let transport;
+  try {
+    const data = await image();
+    const {ESPLoader, Transport} = await import(URL.createObjectURL(
+      new Blob([$('esptool').textContent], {type: 'text/javascript'})));
+    transport = new Transport(await navigator.serial.requestPort(), true);
+    const loader = new ESPLoader({transport, baudrate: 460800, romBaudrate: 115200,
+      terminal: {clean() { $('log').textContent = ''; }, writeLine: log, write: t => { $('log').textContent += t; }}});
+    await loader.main();
+    if (!/ESP32-C5/i.test(loader.chip.CHIP_NAME)) throw new Error(`This is a ${loader.chip.CHIP_NAME}, not an ESP32-C5.`);
+    log(`Writing ${data.length} bytes at 0x0…`);
+    await loader.writeFlash({fileArray: [{data, address: 0}], flashMode: 'keep', flashFreq: 'keep',
+      flashSize: 'keep', eraseAll: false, compress: true,
+      reportProgress: (_, done, total) => { $('bar').value = 100 * done / total; }});
+    await loader.after('hard_reset');
+    log('Done. Unplug and replug the C5 if it does not restart on its own.');
+  } catch (e) {
+    log('FAILED: ' + (e.message || e) + '\nIf it says "Write timeout", re-enter download mode (hold BOOT, tap RST) and retry.');
+  } finally {
+    try { await transport?.disconnect(); } catch {}
+    $('go').disabled = !navigator.serial;
+  }
+};
+</script>
+</body>
+</html>

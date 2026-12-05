@@ -1,0 +1,44 @@
+name: firmware
+on:
+  push: {branches: [main], tags: ['v*']}
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  tests:   # gate: no ESP-IDF needed, seconds
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test --manifest-path quad/rust-scout/Cargo.toml --locked
+      - run: cargo test --manifest-path tools/rfwr-pack/Cargo.toml --locked
+
+  build:   # one image per board, then one offline flasher page holding both
+    needs: tests
+    runs-on: ubuntu-latest
+    container: espressif/idf:v6.0.2
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust 1.100.0 + RISC-V target
+        run: |
+          curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.100.0 -t riscv32imac-unknown-none-elf
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Build XIAO and NiceMCU
+        run: |
+          . $IDF_PATH/export.sh
+          base="sdkconfig.defaults;sdkconfig.defaults.esp32c5;sdkconfig.defaults.cyd-c5;sdkconfig.defaults.quad"
+          idf.py -C quad -B quad/build-quad -DIDF_TARGET=esp32c5 -DSDKCONFIG=quad/build-quad/sdkconfig "-DSDKCONFIG_DEFAULTS=$base" build
+          idf.py -C quad -B quad/build-nicemcu -DIDF_TARGET=esp32c5 -DSDKCONFIG=quad/build-nicemcu/sdkconfig "-DSDKCONFIG_DEFAULTS=$base;sdkconfig.defaults.nicemcu" build
+      - name: Pack
+        run: |
+          mkdir out
+          pack="cargo run -q --release --manifest-path tools/rfwr-pack/Cargo.toml --"
+          $pack merge quad/build-quad out/rfwr-xiao-esp32c5.bin
+          $pack merge quad/build-nicemcu out/rfwr-nicemcu-c5-mini.bin
+          $pack page tools/flasher/index.html vendor/esptool-js/bundle.js out/rfwr-flasher.html \
+            "XIAO ESP32-C5=out/rfwr-xiao-esp32c5.bin" "NiceMCU ESP32-C5 Mini=out/rfwr-nicemcu-c5-mini.bin"
+      - uses: actions/upload-artifact@v4
+        with: {name: rfwr-firmware, path: out/*}
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --generate-notes

@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // FPV Scout's detector, confirmation, navigation, spectrum and composite core.
-#![no_std]
+#![cfg_attr(not(test), no_std)]
 
 mod composite;
 mod digital;
 mod remote_id;
+mod rfwr;
 #[cfg(feature = "device-bench")]
 mod bench;
 
+#[cfg(not(test))]
 #[panic_handler]
 fn panic(_: &core::panic::PanicInfo) -> ! {
     // Abort into ESP-IDF's panic path instead of silently hanging the receiver.
     unsafe { abort() }
 }
+#[cfg(not(test))]
 extern "C" { fn abort() -> !; }
 
 #[repr(C)]

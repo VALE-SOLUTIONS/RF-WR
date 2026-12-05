@@ -19,6 +19,8 @@
 #include "nvs.h"
 
 #define QUAD_UART UART_NUM_1
+#define QUAD_RID_EVERY 4          /* Remote ID listens (4.1 s) on every 4th pass: other passes take ~4 s, not ~8 s */
+extern bool rust_rfwr_rid_due(unsigned pass, unsigned every);
 #define QUAD_SEND_US 250000LL     /* changed lines go out at most 4x a second */
 #define QUAD_REFRESH_US 2000000LL /* unchanged lines are re-sent: the FC forgets them on reboot */
 #define QUAD_VTX_POLL_US 2000000LL

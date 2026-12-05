@@ -9,3 +9,5 @@ firmware/sdkconfig.old
 quad/build-*/
 quad/build-quad.log
 quad/boot-capture.log
+quad/rust-scout/target/
+tools/rfwr-pack/target/

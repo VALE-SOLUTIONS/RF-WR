@@ -1,0 +1,8 @@
+[package]
+name = "rfwr-pack"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+description = "Merge an ESP-IDF build into one flash image and build the offline RF-WR flasher page"
+
+[dependencies]

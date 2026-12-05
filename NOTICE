@@ -15,3 +15,5 @@ FPV Scout's hardware firmware credits ESPsoup, ESPARGOS ESP-SDR, and C5VRX.
 Their hardware firmware is not included in this simulator-only repository.
 The F/A-18-inspired visual treatment is an independent design and implies
 no aircraft manufacturer, Caddx, or fpvOS endorsement.
+
+esptool-js 0.7.1 (Espressif, Apache-2.0) is bundled unmodified in vendor/esptool-js/ and embedded in the offline flasher page.

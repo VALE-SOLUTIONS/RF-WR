@@ -12,6 +12,12 @@ RF-WR ("RF Warning Receiver") is an RF awareness display for FPV. It has three p
 
 Docs: `README.md`, `docs/quad-hookup.md` (wiring, Betaflight setup, own-link rules, known problems, plan). Remote: `github.com/VALE-SOLUTIONS/RF-WR` (private), branch `main`, last firmware commit `92ac22d` (this handoff added in `3cdb105`). Commit as `VALE-SOLUTIONS <225650979+VALE-SOLUTIONS@users.noreply.github.com>` (repo-local git config is set).
 
+## 2026-12-05 additions (unverified on hardware, see below)
+
+- **Scan cycle:** `scout_all_step` (cyd_ui.h) now skips the 4.1 s Remote ID listen except every `QUAD_RID_EVERY` (4) passes, decided by Rust `rust_rfwr_rid_due` (`quad/rust-scout/src/rfwr.rs`). Expected: ~4 s passes, every 4th ~8 s. Each pass prints `RWR PASS <n> <ms> ms` on USB: **check those numbers on the XIAO/NiceMCU first.** RID aircraft expire after 30 s, so the count survives the gaps. Detection code is untouched. rust-scout is no longer byte-identical to FPV Scout: `rfwr.rs`, `mod rfwr;`, and `cfg(test)` gating of the no_std/panic handler so `cargo test` works.
+- **Offline flasher:** `tools/rfwr-pack` (Rust, std only) merges a build dir into one image (`merge`) and builds `rfwr-flasher.html` (`page`) from `tools/flasher/index.html` + `vendor/esptool-js` (Apache-2.0). `.github/workflows/firmware.yml` runs the gate tests, builds both boards, and attaches the images and flasher to a `v*` release. **The workflow and the Web Serial flash itself have not run**: the CI image tag `espressif/idf:v6.0.2` is a guess, and no C5 was attached. The page was only tested headless (loads, esptool-js imports, error paths).
+- Tests: `cargo test --manifest-path quad/rust-scout/Cargo.toml`, `cargo test --manifest-path tools/rfwr-pack/Cargo.toml`.
+
 ## Licensing and attribution (mandatory)
 
 `quad/` is a copy of `VALE-SOLUTIONS/FPV-Scout` `espsoup/` at `fc0ea99`, which derives from ESPsoup (GPL-3.0-or-later) and **C5VRX by Twotoz** (GPL-3.0-only). C5VRX's `AGENTS.md` requires visible credit in the README for any reuse: keep the attribution paragraph in `README.md`, `quad/LICENSE`, `quad/NOTICE`, `quad/SOURCES-FPV-Scout.md`, `quad/licenses/`. Do not strip or reword provenance. RF-WR is GPL-3.0-only.
