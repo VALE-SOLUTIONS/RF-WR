@@ -16,18 +16,20 @@ jobs:
     needs: tests
     runs-on: ubuntu-latest
     container: espressif/idf:v6.0.2
+    env: {CARGO_HOME: /opt/cargo, RUSTUP_HOME: /opt/rustup}   # $HOME differs from euid home in the container
     steps:
       - uses: actions/checkout@v4
       - name: Rust 1.100.0 + RISC-V target
         run: |
           curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.100.0 -t riscv32imac-unknown-none-elf
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          echo "$CARGO_HOME/bin" >> "$GITHUB_PATH"
       - name: Build XIAO and NiceMCU
         run: |
           . $IDF_PATH/export.sh
           base="sdkconfig.defaults;sdkconfig.defaults.esp32c5;sdkconfig.defaults.cyd-c5;sdkconfig.defaults.quad"
-          idf.py -C quad -B quad/build-quad -DIDF_TARGET=esp32c5 -DSDKCONFIG=quad/build-quad/sdkconfig "-DSDKCONFIG_DEFAULTS=$base" build
-          idf.py -C quad -B quad/build-nicemcu -DIDF_TARGET=esp32c5 -DSDKCONFIG=quad/build-nicemcu/sdkconfig "-DSDKCONFIG_DEFAULTS=$base;sdkconfig.defaults.nicemcu" build
+          q=$PWD/quad   # -DSDKCONFIG is resolved against the project dir, so pass absolute paths
+          idf.py -C "$q" -B "$q/build-quad" -DIDF_TARGET=esp32c5 "-DSDKCONFIG=$q/build-quad/sdkconfig" "-DSDKCONFIG_DEFAULTS=$base" build
+          idf.py -C "$q" -B "$q/build-nicemcu" -DIDF_TARGET=esp32c5 "-DSDKCONFIG=$q/build-nicemcu/sdkconfig" "-DSDKCONFIG_DEFAULTS=$base;sdkconfig.defaults.nicemcu" build
       - name: Pack
         run: |
           mkdir out
