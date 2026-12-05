@@ -39,7 +39,7 @@ RF-WR uses Betaflight's four **Custom message** lines as a small block on the ri
 
 ### 1. Flash the C5
 
-**Easiest, no toolchain:** download `rfwr-flasher.html` from the latest [release](../../releases), open it in Chrome or Edge, pick your board, hold **BOOT**, tap **RST**, release **BOOT**, press **Flash**. It works offline and holds both boards' firmware.
+**Easiest, no toolchain:** use the hosted flasher (GitHub Pages, once enabled; see [AGENTS.md](AGENTS.md)) or download `rfwr-flasher.html` from the latest [release](../../releases), open it in Chrome or Edge, pick your board, hold **BOOT**, tap **RST**, release **BOOT**, press **Flash**. It works offline and holds both boards' firmware.
 
 **Or build it yourself.** You need [ESP-IDF v6.0.2](https://docs.espressif.com/projects/esp-idf/en/v6.0.2/esp32c5/get-started/) and Rust 1.100.0 with the `riscv32imac-unknown-none-elf` target. For the **NiceMCU C5 Mini**:
 
