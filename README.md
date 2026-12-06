@@ -61,6 +61,8 @@ Use your board's COM port. For the XIAO, use the build dir `quad/build-quad` and
 
 Power everything off first. TX goes to RX, and RX goes to TX:
 
+![Flight controller to XIAO ESP32-C5 or NiceMCU ESP32-C5 Mini](docs/img/wiring-fc-xiao-nicemcu.svg)
+
 | C5 Mini header | XIAO pin | Flight controller |
 |---|---|---|
 | **TX** (GPIO11) | D6 | **RX** pad of a free UART |
