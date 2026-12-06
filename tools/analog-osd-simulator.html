@@ -49,7 +49,7 @@ button{cursor:pointer}button:hover{border-color:var(--green)}button[aria-pressed
 <aside class="panel" aria-label="Simulated signal controls"><h2>Try a situation</h2><div class="scenarios">
 <button data-scene="clear">Clear band</button><button data-scene="analog">Analog video</button><button data-scene="digital">Digital video</button><button data-scene="links">RC links + Remote ID</button><button data-scene="busy">Everything at once</button><button data-scene="overlap">On our channel</button><button data-scene="adjacent">Next channel over</button></div>
 <div class="section"><h2>Our video link</h2><label class="check"><input id="own-known" type="checkbox" checked>Own channel known</label><button id="power-up" title="Version 5: the Mini registers the overwhelmingly strong signal as our own VTX">Power up (zeroing)</button>
-<div class="pair"><label class="field">Frequency / MHz<input id="own-mhz" type="number" min="5300" max="5950" value="5806"></label><label class="field">Link type<select id="own-type"><option value="analog">Analog</option><option value="digital">Digital</option></select></label></div></div>
+<div class="pair"><label class="field">Frequency / MHz<input id="own-mhz" type="number" min="4900" max="6400" value="5806"></label><label class="field">Link type<select id="own-type"><option value="analog">Analog</option><option value="digital">Digital</option></select></label></div></div>
 <div class="section"><h2>Signals around you</h2>
 <label class="check"><input id="analog" type="checkbox">Analog video</label>
 <div class="pair"><label class="field">Channel<input id="analog-name" type="text" value="A1" maxlength="2"></label><label class="field">MHz<input id="analog-mhz" type="number" min="5300" max="5950" value="5865"></label></div>

@@ -1,9 +1,13 @@
 # Place Betaflight Custom message 1-4 (OSD elements 81-84) over MSP and save, then read back.
 # Default: the RFWR block, one line per row at column 22, rows 3-6 (right of the horizon sidebar).
-# Example: .\osd-place.ps1 -Port COM45            or   .\osd-place.ps1 -Port COM45 -Column 1 -Row 9
+# -Hd: HD MSP DisplayPort OSD (Ascent, Walksnail, HDZero, DJI O3/O4), 53x20 grid; default column 40, rows 3-6.
+# Example: .\osd-place.ps1 -Port COM45            or   .\osd-place.ps1 -Port COM45 -Column 1 -Row 9   or   .\osd-place.ps1 -Port COM45 -Hd
 # Close the Betaflight Configurator (or disconnect it) first: it holds the FC's COM port.
-param([Parameter(Mandatory)][string]$Port, [int]$Column = 22, [int]$Row = 3)
-if ($Column -lt 0 -or $Column -gt 29 -or $Row -lt 0 -or $Row + 3 -gt 15) { throw "Column 0-29 and rows $Row-$($Row + 3) must fit the OSD grid." }
+param([Parameter(Mandatory)][string]$Port, [int]$Column = -1, [int]$Row = 3, [switch]$Hd)
+$cols, $rows = if ($Hd) { 53, 20 } else { 30, 16 }
+if ($Column -lt 0) { $Column = if ($Hd) { 40 } else { 22 } }
+# DETECTED is 8 characters wide
+if ($Column + 8 -gt $cols -or $Row -lt 0 -or $Row + 4 -gt $rows) { throw "Column 0-$($cols - 8) and rows $Row-$($Row + 3) must fit the $cols x $rows OSD grid." }
 $p = New-Object System.IO.Ports.SerialPort $Port, 115200
 $p.ReadTimeout = 300; $p.WriteTimeout = 3000; $p.DtrEnable = $true
 $p.Open()
@@ -63,7 +67,8 @@ $place = @(for ($i = 0; $i -lt 4; $i++) { ,@((81 + $i), $Column, ($Row + $i)) })
 foreach ($e in $place) {
     $addr, $x, $y = $e
     if ($null -eq $x -or $null -eq $y) { throw "missing position for element $addr" }
-    $v = ($x -band 0x1F) -bor (($y -band 0x1F) -shl 5) -bor $profiles
+    # Betaflight OSD_POS: x bits 0-4, y bits 5-9, x bit 5 in bit 10 (OSD_POSITION_BIT_XHD) for HD columns 32+
+    $v = ($x -band 0x1F) -bor (($y -band 0x1F) -shl 5) -bor (($x -band 0x20) -shl 5) -bor $profiles
     [byte[]]$pl = $addr, ($v -band 0xFF), ($v -shr 8), 1   # element, position u16, screen 1 (in-flight OSD)
     $null = Invoke-Msp 85 $pl
     "set element $addr -> x=$x y=$y (value $v)"

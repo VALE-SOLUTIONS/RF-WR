@@ -36,7 +36,7 @@ RF-WR uses Betaflight's four **Custom message** lines as a small block on the ri
 |---|---|
 | **ESP32-C5 board** | NiceMCU ESP32-C5 Mini (tested) or Seeed XIAO ESP32-C5 |
 | **Flight controller** | Betaflight **4.5 or later** with one free UART |
-| **Analog video** | An FC with an analog OSD chip (AT7456E / MAX7456). Digital systems are untested |
+| **Analog video** | An FC with an analog OSD chip (AT7456E / MAX7456). Digital systems (MSP DisplayPort, e.g. Ascent GT PRO) are untested: see [docs/quad-hookup.md](docs/quad-hookup.md#digital-vtx-dji-o3o4-walksnail-hdzero) |
 | **3 wires** (4 in the air) | TX, RX, GND, plus 5 V once it's mounted |
 
 ## Quick start
@@ -88,6 +88,7 @@ Or let the script place them for you. Close the Configurator first:
 ```powershell
 .\tools\bf-msp\osd-place.ps1 -Port COM45                    # column 22, rows 3-6
 .\tools\bf-msp\osd-place.ps1 -Port COM45 -Column 1 -Row 9    # anywhere else
+.\tools\bf-msp\osd-place.ps1 -Port COM45 -Hd                 # HD MSP DisplayPort OSD (Ascent, Walksnail, HDZero): column 40, rows 3-6
 ```
 
 Keep every line clear of the screen edges. Analog goggles crop the outer column, so text in column 0 loses its first letter.

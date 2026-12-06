@@ -390,9 +390,10 @@ static bool quad_command(const char *line) {
     if (strncmp(line, "RWR OWN ", 8)) return false;
     const int fields = sscanf(line + 8, "%u %c %u %c", &mhz, &kind, &value, &extra);
     const bool digital = kind == 'D';
-    if (fields < 2 || fields > 3 || mhz < 5300 || mhz > 5950 || (kind != 'A' && kind != 'D') ||
+    /* 4900-6400 covers Ascent's band; a link outside what the C5 scans just clears NOVTX and skips nothing */
+    if (fields < 2 || fields > 3 || mhz < 4900 || mhz > 6400 || (kind != 'A' && kind != 'D') ||
         (fields == 3 && (value < 10 || value > 60))) {
-        reply("ERR own_args (RWR OWN <5300-5950> A [skip 10-60] | D [width 10-60] | OFF | ?)\n");
+        reply("ERR own_args (RWR OWN <4900-6400> A [skip 10-60] | D [width 10-60] | OFF | ?)\n");
         return true;
     }
     if (fields < 3) value = 0;

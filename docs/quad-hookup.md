@@ -69,6 +69,14 @@ FC ──UART A: MSP DisplayPort──► Digital VTX (draws the OSD)
 - **OSD:** the digital VTX draws the OSD itself. The FC sends it the elements over MSP DisplayPort on the VTX's UART. Custom messages are ordinary elements, so they come through that path too.
 - **Separate UART:** the XIAO needs its own free UART. It cannot share the VTX's DisplayPort UART. A typical build already uses UARTs for the receiver, the VTX and maybe GPS, so check that one is left.
 - **Own channel:** HDZero and Walksnail report their channel to Betaflight through VTX control, and the XIAO picks it up as a digital link. DJI O3/O4 probably do not, so set it by hand: `RWR OWN <mhz> D` (see [Own link](#own-link)).
+- **Placement:** the HD grid is 53 x 20, so place the four lines with `.\tools\bf-msp\osd-place.ps1 -Port COMx -Hd` (column 40, rows 3-6; `-Column`/`-Row` to move them).
+
+### Ascent GT PRO (untested)
+
+- **Betaflight:** on the Ascent's UART turn on MSP and VTX (MSP+Displayport), then in the CLI `set osd_displayport_device = MSP`, `set vcd_video_system = HD`, `save`. The C5 goes on a second UART with MSP only.
+- **Fixed channel:** turn the Ascent's auto frequency off. A hopping own link breaks the own-channel skip and zeroing.
+- **Own channel:** if Betaflight's VTX tab shows no frequency, set it by hand with the Ascent's width: `RWR OWN <mhz> D 20` (or `40`). The Ascent covers 4900-6400 MHz; a channel outside the C5's roughly 5150-5900 MHz scan just clears `NOVTX`.
+- **Limits:** other Ascent pilots show as `DV ?` and only inside the C5's scan range. The strength glyph (Betaflight's RSSI symbol) is unconfirmed in the Ascent's font.
 
 ## Own link
 
