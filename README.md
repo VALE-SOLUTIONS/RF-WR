@@ -26,6 +26,10 @@ RF-WR uses Betaflight's four **Custom message** lines as a small block on the ri
 - Each frequency always gets the same name, picked in band order R, F, A, B, E. A VTX on 5805 or 5806 MHz always reads `R5 5806`.
 - There is room for one video contact, or an RC line plus a RID line. The most urgent wins.
 
+## In the field
+
+![RF-WR in the field: what it hears around your quad, and the routine for every flight](docs/img/in-the-field.svg)
+
 ## What you need
 
 | Part | Notes |
