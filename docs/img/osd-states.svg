@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1164" height="301" viewBox="0 0 1164 301" role="img" aria-label="RF-WR in the Betaflight OSD: power-up zeroing, all clear, and a detected VTX">
-<style>.osd{font:bold 14px "Courier New",monospace;fill:#fff;stroke:#000;stroke-width:3px;paint-order:stroke}.rf{fill:#fff}.dim{fill:#fff;opacity:.55}.cap{font:600 13px system-ui,sans-serif;fill:#24292f}.note{font:12px system-ui,sans-serif;fill:#57606a}.glyph{fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;filter:drop-shadow(0 0 1px #000)}</style>
+<style>.osd{font:bold 14px "Courier New",monospace;fill:#fff;stroke:#000;stroke-width:3px;paint-order:stroke}.rf{fill:#fff}.dim{fill:#fff;opacity:.55}.cap{font:600 13px system-ui,sans-serif;fill:#e6edf3}.note{font:12px system-ui,sans-serif;fill:#8b949e}.glyph{fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;filter:drop-shadow(0 0 1px #000)}</style>
 <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7d9fae"/><stop offset=".5" stop-color="#b9c4ad"/><stop offset=".5" stop-color="#5f7647"/><stop offset="1" stop-color="#4c5f39"/></linearGradient></defs>
 <text class="cap" x="0" y="18" font-size="13">1  Power-up: learning your own quad</text>
 <rect x="0" y="34" width="376" height="237" rx="6" fill="url(#sky)"/>
