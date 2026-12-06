@@ -16,10 +16,11 @@ typedef struct {
     uint8_t latest_wifi_channel;
     int8_t latest_wifi_rssi, latest_ble_rssi;
     bool ble_enabled, ble_window;
-    int64_t channel_until, window_until;
+    int64_t channel_until, window_until, listen_since;
     struct {
         scout_rid_packet_t packet;
         int64_t seen;
+        bool live;                /* OSD presence; history keeps its original 30 s age. */
     } aircraft[SCOUT_RID_CAPACITY];
 } scout_rid_state_t;
 /* Static data must stay below the RF capture bank. */
@@ -30,6 +31,31 @@ static unsigned scout_rid_recent(int64_t now) {
     for (unsigned i = 0; scout_rid && i < SCOUT_RID_CAPACITY; ++i) {
         const int64_t seen = scout_rid->aircraft[i].seen;
         if (seen && now - seen < SCOUT_RID_EXPIRY_US) ++count;
+    }
+    return count;
+}
+
+/* Clear only after a complete listening opportunity for the report's transport/channel.
+ * Time spent sweeping other bands, or an interrupted dwell, is not a missed report. */
+static void scout_rid_finish_window(int64_t now) {
+    if (!scout_rid || !scout_rid->listen_since) return;
+    const int64_t until = scout_rid->ble_window ? scout_rid->window_until : scout_rid->channel_until;
+    if (now < until) return;
+    for (unsigned i = 0; i < SCOUT_RID_CAPACITY; ++i) {
+        const scout_rid_packet_t *packet = &scout_rid->aircraft[i].packet;
+        const bool covered = scout_rid->ble_window ? packet->transport == 3 :
+                             packet->transport != 3 && packet->channel == scout_rid->channel;
+        if (covered && scout_rid->aircraft[i].seen < scout_rid->listen_since)
+            scout_rid->aircraft[i].live = false;
+    }
+    scout_rid->listen_since = 0;
+}
+
+static unsigned scout_rid_live(int64_t now) {
+    unsigned count = 0;
+    for (unsigned i = 0; scout_rid && i < SCOUT_RID_CAPACITY; ++i) {
+        const int64_t seen = scout_rid->aircraft[i].seen;
+        if (scout_rid->aircraft[i].live && seen && now - seen < SCOUT_RID_EXPIRY_US) ++count;
     }
     return count;
 }
@@ -190,6 +216,7 @@ static void scout_rid_start(void) {
     scout_rid->ble_enabled = scout_rid_ble_init();
     scout_rid->ble_window = false;
     scout_rid->channel_until = 0;
+    scout_rid->listen_since = 0;
     scout_rid->window_until = esp_timer_get_time() + 2000000;
 }
 
@@ -209,6 +236,7 @@ static void scout_rid_record(scout_rid_packet_t packet, int64_t now) {
     }
     scout_rid->aircraft[slot].packet = packet;
     scout_rid->aircraft[slot].seen = now;
+    scout_rid->aircraft[slot].live = true;
     scout_rid->matches++;
     if (packet.transport == 3) {
         scout_rid->ble_matches++;
@@ -221,6 +249,10 @@ static void scout_rid_record(scout_rid_packet_t packet, int64_t now) {
 
 static void scout_rid_poll(int64_t now) {
     if (!scout_rid) return;
+    scout_rid_packet_t packet;
+    for (unsigned i = 0; i < 12 && xQueueReceive(scout_rid_inbox, &packet, 0); ++i)
+        scout_rid_record(packet, now);
+    scout_rid_finish_window(now);
     static const uint8_t channels[] = {6,149,1,11,6,149,36,44,6,149,153,157,
                                        6,149,161,165,2,3,4,5,7,8,9,10,12,13,40,48};
     /* The C5 has one RF path. Give Wi-Fi and Bluetooth dedicated listening windows. */
@@ -229,10 +261,16 @@ static void scout_rid_poll(int64_t now) {
             scout_rid_ble_pause();
             (void)esp_wifi_set_promiscuous(true);
             scout_rid->ble_window = false;
+            scout_rid->listen_since = 0;
             scout_rid->channel_until = 0;
         } else if (esp_wifi_set_promiscuous(false) == ESP_OK) {
             scout_rid->ble_window = scout_rid_ble_listen();
-            if (!scout_rid->ble_window) (void)esp_wifi_set_promiscuous(true);
+            if (scout_rid->ble_window) scout_rid->listen_since = now;
+            else {
+                (void)esp_wifi_set_promiscuous(true);
+                scout_rid->listen_since = 0;
+                scout_rid->channel_until = 0;
+            }
         }
         scout_rid->window_until = now + 2000000;
     }
@@ -242,6 +280,7 @@ static void scout_rid_poll(int64_t now) {
             scout_rid->next_channel = (scout_rid->next_channel + 1) % sizeof(channels);
             if (esp_wifi_set_channel(channel, WIFI_SECOND_CHAN_NONE) != ESP_OK) continue;
             scout_rid->channel = channel;
+            scout_rid->listen_since = now;
             scout_rid->channel_until = now + (channel == 6 || channel == 149 ? 477000 : 231000);
             break;
         }
@@ -250,9 +289,6 @@ static void scout_rid_poll(int64_t now) {
             return;
         }
     }
-    scout_rid_packet_t packet;
-    for (unsigned i = 0; i < 12 && xQueueReceive(scout_rid_inbox, &packet, 0); ++i)
-        scout_rid_record(packet, now);
 }
 
 static unsigned scout_rid_frames(void) {

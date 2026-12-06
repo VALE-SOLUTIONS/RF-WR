@@ -1581,6 +1581,7 @@ static void scout_draw_remote_id(int64_t now) {
 }
 
 static void scout_draw_all(int64_t now) {
+#if !CONFIG_SCOUT_QUAD
     const bool landscape = cyd_landscape();
     const int width = cyd_width(), height = cyd_height();
     const uint16_t bg = CYD_RGB(10,14,20), button = CYD_RGB(27,38,54), card = CYD_RGB(17,24,35);
@@ -1633,6 +1634,7 @@ static void scout_draw_all(int64_t now) {
         cyd_label(text_x,y+(h-12)/2,tools[i],white,button,CYD_FONT_SMALL);
     }
     if (buffered) cyd_frame_end(0,0);
+#endif
     scout.last_draw = now;
     scout.dirty = false;
 }
@@ -2089,6 +2091,22 @@ static bool scout_read_evidence(fpv_evidence_t *evidence) {
     scout.captures++;
     scout.errors = 0;
     *evidence = fpv_detect(DUMP_BUF, scout.bins);
+#if CONFIG_SCOUT_QUAD
+    /* A retuned AGC snapshot can miss sync that a moderate fixed-gain capture resolves.
+     * One bounded retry on analog only; keep the normal verification thresholds. */
+    if (scout.page == SCOUT_MENU && scout.all.phase == SCOUT_ALL_ANALOG && gain_mode == GAIN_HARDWARE &&
+        gain_max() && evidence->h_pairs < 4 && evidence->v_pairs < 2) {
+        const unsigned maximum = gain_max();
+        force_rx_gain(1, maximum < 30 ? maximum : 30, 0);
+        if (!fast_capture(FPV_SAMPLES, 2, &elapsed)) {
+            scout.captures++;
+            const fpv_evidence_t retry = fpv_detect(DUMP_BUF, scout.bins);
+            if (retry.h_pairs + 2 * retry.v_pairs > evidence->h_pairs + 2 * evidence->v_pairs)
+                *evidence = retry;
+        } else scout.capture_errors++;
+        gain_apply();
+    }
+#endif
     return true;
 }
 
@@ -2153,7 +2171,14 @@ static void scout_shortlist(fpv_evidence_t evidence) {
 #if CONFIG_SCOUT_QUAD
     /* Zeroing learns every channel the sweep shortlists, not only the one it locks: locking one per pass,
      * two passes caught 5725 and R5 but never the 5740 ghost (bench, 2026-12-03). */
-    if (esp_timer_get_time() < quad_zero.until) quad_zero_learn(&quad_zero, (unsigned)mhz, quad_analog_strength());
+    if (esp_timer_get_time() < quad_zero.until) {
+        quad_zero_learn(&quad_zero, (unsigned)mhz, quad_analog_strength());
+    } else if (quad_zero_masks(&quad_zero, (unsigned)mhz, INT32_MIN) &&
+               quad_zero_masks(&quad_zero, (unsigned)mhz, quad_analog_strength())) {
+        /* Known self-emissions must not fill the shortlist ahead of an external VTX.
+         * Remeasure only learned frequencies; the existing +15 dB breakthrough still applies. */
+        return;
+    }
 #endif
     unsigned index = 0;
     while (index < scout.candidate_count && strength <= scout.candidates[index].strength)
@@ -2228,6 +2253,37 @@ static int scout_recheck_winner(void) {
     return best;
 }
 
+#if CONFIG_SCOUT_QUAD
+/* Finish strict vertical-sync confirmation in a bounded burst instead of waiting another full sweep. */
+static void quad_verify_analog(scout_candidate_t *candidate) {
+    if (candidate->sync.mode != FPV_VERIFY || candidate->sync.h_bursts < 3 ||
+        candidate->sync.v_bursts || gain_mode != GAIN_HARDWARE || !gain_max()) return;
+    scout.channel = candidate->channel;
+    scout.tuned = false;
+    scout_tune();
+    const unsigned maximum = gain_max();
+    force_rx_gain(1, maximum < 30 ? maximum : 30, 0);
+    const int64_t until = esp_timer_get_time() + 150000;
+    for (unsigned i = 0; i < 64 && esp_timer_get_time() < until; ++i) {
+        uint32_t elapsed;
+        if (fast_capture(FPV_SAMPLES, 2, &elapsed)) { scout.capture_errors++; break; }
+        scout.captures++;
+        const fpv_evidence_t evidence = fpv_detect(DUMP_BUF, scout.bins);
+        fpv_observe(&candidate->sync, evidence, esp_timer_get_time());
+        if (evidence.polarity != candidate->sync.polarity || evidence.v_pairs < 2 || evidence.h_pairs >= 4) {
+            candidate->observations++;
+            if (evidence.polarity == candidate->sync.polarity) {
+                candidate->h_pairs += evidence.h_pairs;
+                if (evidence.h_pairs >= 4) candidate->valid_h++;
+            }
+        }
+        if (candidate->sync.mode == FPV_HIT) break;
+        if ((i + 1) % 8 == 0) vTaskDelay(1);
+    }
+    gain_apply();
+}
+#endif
+
 static void scout_finish_comparison(int64_t now) {
     if (scout.rechecking) {
         scout.last_compared = scout.candidate_count;
@@ -2238,6 +2294,29 @@ static void scout_finish_comparison(int64_t now) {
         scout_complete_recheck(winner, now);
         return;
     }
+#if CONFIG_SCOUT_QUAD
+    if (scout.candidate_count) {
+        unsigned verify = 0;
+        /* Spend the extra confirmation window on an external candidate before learned background. */
+        if (now >= quad_zero.until)
+            for (unsigned i = 0; i < scout.candidate_count; ++i)
+                if (!quad_zero_masks(&quad_zero, scout_channels[scout.candidates[i].channel].mhz, INT32_MIN)) {
+                    verify = i;
+                    break;
+                }
+        quad_verify_analog(&scout.candidates[verify]);
+    }
+    now = esp_timer_get_time();
+    if (quad_analog_debug) {
+        printf("RWR AV compare n=%u us=%lld\n", scout.candidate_count, (long long)(now - scout.compare_start));
+        for (unsigned i = 0; i < scout.candidate_count; ++i) {
+            const scout_candidate_t *c = &scout.candidates[i];
+            printf("RWR AV check %u mode=%u h=%u v=%u observations=%u pairs=%u pol=%d\n",
+                   scout_channels[c->channel].mhz, c->sync.mode, c->sync.h_bursts, c->sync.v_bursts,
+                   c->observations, c->h_pairs, c->sync.polarity);
+        }
+    }
+#endif
     int best = -1;
     unsigned best_quality = 0;
     /* Candidates are already ordered by RF strength. Use it to break ties. */
@@ -2245,7 +2324,17 @@ static void scout_finish_comparison(int64_t now) {
         const scout_candidate_t *c = &scout.candidates[i];
         if (c->sync.mode != FPV_HIT || !c->observations) continue;
         const unsigned quality = 256 * c->h_pairs / c->observations;
-        if (best < 0 || quality > best_quality) {
+#if CONFIG_SCOUT_QUAD
+        const bool learned = now >= quad_zero.until &&
+            quad_zero_masks(&quad_zero, scout_channels[c->channel].mhz, INT32_MIN);
+        const bool best_learned = best >= 0 && now >= quad_zero.until &&
+            quad_zero_masks(&quad_zero, scout_channels[scout.candidates[best].channel].mhz, INT32_MIN);
+        /* A known self-emission must not displace a confirmed external contact. */
+        const bool prefer = best < 0 || (learned != best_learned ? !learned : quality > best_quality);
+#else
+        const bool prefer = best < 0 || quality > best_quality;
+#endif
+        if (prefer) {
             best = (int)i;
             best_quality = quality;
         }
@@ -2261,6 +2350,11 @@ static void scout_finish_comparison(int64_t now) {
             if ((int)i == reference || c->sync.mode != FPV_HIT || !c->observations ||
                 c->video_checks < SCOUT_COMPARE_VIDEO_MIN ||
                 abs((int)scout_channels[c->channel].mhz - mhz) > SCOUT_NEARBY_MHZ) continue;
+#if CONFIG_SCOUT_QUAD
+            if (now >= quad_zero.until &&
+                !quad_zero_masks(&quad_zero, scout_channels[scout.candidates[best].channel].mhz, INT32_MIN) &&
+                quad_zero_masks(&quad_zero, scout_channels[c->channel].mhz, INT32_MIN)) continue;
+#endif
             const unsigned score = 256 * c->clean_lines / c->video_checks;
             if (score >= minimum && score > clean) {
                 best = (int)i;
@@ -2594,6 +2688,9 @@ static void scout_cal_step(int64_t now) {
 static void scout_all_step(int64_t now) {
     scout_all_t *all = &scout.all;
     const unsigned previous_phase = all->phase;
+#if CONFIG_SCOUT_QUAD
+    quad_perf_phase(previous_phase, previous_phase, now);
+#endif
     switch (all->phase) {
     case SCOUT_ALL_ANALOG: {
         if (scout.comparing) {
@@ -2609,11 +2706,16 @@ static void scout_all_step(int64_t now) {
             all->analog_polarity = scout.scan.polarity;
             all->analog_at = now;
 #if CONFIG_SCOUT_QUAD
+            scout_tune(); /* comparison may finish on a different contender than the winner */
             all->analog_strength = quad_analog_strength();
             printf("RWR AV lock %u MHz strength %ld\n", scout_channels[scout.channel].mhz, (long)all->analog_strength);
 #else
             all->analog_strength = scout_rssi(now);
 #endif
+        }
+        if (scout.scan.mode != FPV_LOCK) {
+            all->analog_at = 0;  /* a completed empty sweep clears the active warning */
+            all->analog_strength = INT32_MIN;
         }
         scout.spectrum_step = 0;
         all->phase = SCOUT_ALL_DIGITAL;
@@ -2641,6 +2743,8 @@ static void scout_all_step(int64_t now) {
         break;
     case SCOUT_ALL_RID:
         if (now >= all->rid_until) {
+            /* Drain final reports and close any completed listening window before retuning. */
+            scout_remote_id_step(now);
             scout_rid_suspend();
             scout_start_auto(false);
             all->phase = SCOUT_ALL_ANALOG;
@@ -2656,6 +2760,7 @@ static void scout_all_step(int64_t now) {
         printf("RWR PASS %u %lld ms\n", all->pass, (long long)((now - all->pass_at) / 1000));
         all->pass_at = now;
     }
+    quad_perf_phase(previous_phase, all->phase, esp_timer_get_time());
 #endif
     if (scout.dirty || previous_phase != all->phase) scout_draw_all(now);
 }
@@ -2665,6 +2770,8 @@ static void scout_all_step(int64_t now) {
 static void quad_step(int64_t now) {
     static int64_t next_send, next_refresh, next_vtx;
     static char sent[4][17];
+    static quad_blink_t blink;
+    quad_perf_ui(now);
     quad_msp_poll(now);
     if (now >= next_vtx) {
         static const uint8_t vtx_request[] = {'$', 'M', '<', 0, 88, 88};
@@ -2702,11 +2809,11 @@ static void quad_step(int64_t now) {
     if (zeroing) quad_zero.elrs |= elrs, quad_zero.dji |= dji;
     v.elrs = elrs && !quad_zero.elrs;
     v.dji = dji && !quad_zero.dji;
-    v.rid = scout_rid_recent(now);
+    v.rid = scout_rid_live(now);   /* OSD presence, not the 30 s sighting history. */
     v.zeroing = zeroing;
     v.zero_left = zeroing ? (unsigned)((quad_zero.until - now + 999999) / 1000000) : 0;
     char lines[4][17];
-    quad_lines(&v, now % QUAD_BLINK_PERIOD_US >= QUAD_BLINK_ON_US, lines);   /* slow blink: 1 s on, 0.5 s off */
+    quad_lines(&v, quad_blink_off(&blink, &v, now), lines); /* new contacts show before blinking */
     const bool refresh = now >= next_refresh;
     if (refresh) next_refresh = now + QUAD_REFRESH_US;
     for (unsigned i = 0; i < 4; i++) {

@@ -17,7 +17,7 @@ RF-WR uses Betaflight's four **Custom message** lines as a small block on the ri
 | `RFWR` / `ZEROING` / `7` | Power-up: for 10 s it learns your own quad's signals so it won't warn you about yourself |
 | `RFWR ON` | Running, nothing around |
 | `RFWR ON` / `NOVTX` | Running, but it doesn't know your own video channel (see [Options](#options)) |
-| `AV R5` / `5806⏉24` / `DETECTED` | Another **analog** VTX on R5 (5806 MHz), 24 dB above the noise floor. Blinks until it's gone |
+| `AV R5` / `5806⏉24` / `DETECTED` | Another **analog** VTX on R5 (5806 MHz), 24 dB above the noise floor. `DETECTED` blinks until it's gone |
 | `DV O4` / `5795⏉14` | **Digital** video: `O4` DJI, `WS` Walksnail, `?` unknown |
 | `RC ELRS`, `RC DJI`, `RC 2` | Another pilot's **RC link** (2 = both kinds) |
 | `RID 2` | **Remote ID** broadcasts heard recently (reports, not a count of drones) |
@@ -92,7 +92,7 @@ Keep every line clear of the screen edges. Analog goggles crop the outer column,
 
 1. Turn on **your own radio**, then plug in the battery. Have **nobody else's** VTX or radio running.
 2. Watch `ZEROING` count down from 10. RF-WR learns your VTX's stray emissions on other channels, and your ELRS link.
-3. `RFWR ON` means it's watching. Anything new now appears under it and blinks with `DETECTED`.
+3. `RFWR ON` means it's watching. Anything new now appears under it, with `DETECTED` blinking below.
 
 ### 5. Check it
 
@@ -111,6 +111,7 @@ Turn on a second VTX on another channel. Within a scan pass (about 8 s) you shou
 | `RWR ZERO` | Zero again now (10 s) |
 | `RWR ZERO?` | List the frequencies learned while zeroing |
 | `SCOUT?` | Scanner status: phase, passes, errors |
+| `RWR PERF?` | Scan cycle timings, free heap, Remote ID live/recent counts |
 
 **Zeroing** runs at every power-up, and again whenever Betaflight reports a new VTX channel. Anything heard near a learned frequency stays hidden unless it comes back at least **15 dB stronger**: a quad flying right next to you still breaks through.
 
@@ -146,6 +147,7 @@ Open [`tools/analog-osd-simulator.html`](tools/analog-osd-simulator.html) in Chr
 |---|---|
 | [`quad/`](quad/) | The firmware above (FPV Scout's scanner, built headless with `CONFIG_SCOUT_QUAD`) |
 | [`docs/quad-hookup.md`](docs/quad-hookup.md) | Detailed hookup for analog and digital VTXs, UART budget, own-link rules |
+| [`docs/performance-validation.md`](docs/performance-validation.md) | Bench measurements: cycle timing, heap, analog confirmation and Remote ID clearing |
 | [`dist/RF-WR.html`](dist/RF-WR.html) | Offline browser HUD with an F/A-18-style scope. Download and open it in Chrome; **Connect C5** reads the bench scanner below |
 | [`firmware/`](firmware/) | A small passive Wi-Fi and Remote ID bench scanner for the XIAO ESP32-C5 (`idf.py -C firmware set-target esp32c5 build flash`) |
 | [`tools/bf-msp/`](tools/bf-msp/) | Betaflight MSP helper scripts (OSD placement, UART passthrough) |

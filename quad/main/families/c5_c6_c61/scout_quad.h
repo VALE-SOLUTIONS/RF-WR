@@ -126,8 +126,8 @@ static void quad_channel(unsigned mhz, char name[3], unsigned *shown_mhz) {
  * rows 3-9 for the default sidebar position 14,6), so lines are at most QUAD_COLS characters; DETECTED (8) runs
  * into column 29. While zeroing: RFWR, ZEROING and the seconds left. Then line 1 is RFWR ON (line 2 NOVTX,
  * steady, when the own channel is unknown and nothing is detected). Contacts take lines 2-3, most urgent first: a video contact is "AV R3" then
- * "5732<RSSI>21"; else RC and RID one line each. Line 4 reads DETECTED. Contacts and DETECTED blink
- * (blink_off blanks them); what does not fit is dropped. */
+ * "5732<RSSI>21"; else RC and RID one line each. Contacts stay visible; only DETECTED on line 4 blinks.
+ * What does not fit is dropped. */
 #define QUAD_COLS 7
 #define QUAD_BLINK_ON_US 1000000LL    /* slow blink, easy to read: 1 s on, 0.5 s off */
 #define QUAD_BLINK_PERIOD_US 1500000LL
@@ -164,11 +164,49 @@ static void quad_lines(const quad_view_t *v, bool blink_off, char out[4][17]) {
     if (!k && !v->own.mhz) quad_line(rows[0], "NOVTX");   /* steady: the own-channel skip is off */
     for (unsigned i = 0; i < 2; i++) {
         if (!k && !v->own.mhz && !i) strcpy(out[1], rows[0]);
-        else if (i < k && !blink_off) strcpy(out[1 + i], rows[i]);
+        else if (i < k) strcpy(out[1 + i], rows[i]);
         else quad_line(out[1 + i], "");
     }
     quad_line(out[3], k && !blink_off ? "DETECTED" : "");
 }
+/* Keep a new contact visible for a full on-period, regardless of blink phase. */
+typedef struct { uint64_t contacts; int64_t visible_until; } quad_blink_t;
+static bool quad_blink_off(quad_blink_t *blink, const quad_view_t *v, int64_t now) {
+    const uint64_t contacts = v->zeroing ? 0 : (uint64_t)v->analog_mhz |
+        ((uint64_t)v->digital_mhz << 13) | ((uint64_t)v->digital_kind << 26) |
+        ((uint64_t)v->elrs << 29) | ((uint64_t)v->dji << 30) | ((uint64_t)v->rid << 31);
+    if (contacts != blink->contacts) {
+        blink->contacts = contacts;
+        blink->visible_until = contacts ? now + QUAD_BLINK_ON_US : 0;
+    }
+    return now >= blink->visible_until && now % QUAD_BLINK_PERIOD_US >= QUAD_BLINK_ON_US;
+}
+
+/* Bench timing only: no allocations, radio changes or periodic console traffic. */
+typedef struct {
+    int64_t phase_since, cycle_since, ui_at;
+    uint32_t phase_last[4], cycle_last, cycle_max, cycles, ui_gap_max;
+} quad_perf_t;
+static quad_perf_t quad_perf;
+static bool quad_analog_debug;
+static void quad_perf_phase(unsigned before, unsigned after, int64_t now) {
+    if (!quad_perf.phase_since) quad_perf.phase_since = quad_perf.cycle_since = now;
+    if (before == after) return;
+    quad_perf.phase_last[before] = (uint32_t)(now - quad_perf.phase_since);
+    quad_perf.phase_since = now;
+    if (after == 0) {
+        quad_perf.cycle_last = (uint32_t)(now - quad_perf.cycle_since);
+        if (quad_perf.cycle_last > quad_perf.cycle_max) quad_perf.cycle_max = quad_perf.cycle_last;
+        quad_perf.cycle_since = now;
+        quad_perf.cycles++;
+    }
+}
+static void quad_perf_ui(int64_t now) {
+    if (quad_perf.ui_at && now - quad_perf.ui_at > quad_perf.ui_gap_max)
+        quad_perf.ui_gap_max = (uint32_t)(now - quad_perf.ui_at);
+    quad_perf.ui_at = now;
+}
+
 /* Startup zeroing. For QUAD_ZERO_US after boot (and after the FC reports a new VTX channel, or "RWR ZERO")
  * every detection is learned instead of shown: the own VTX's spurious emissions (bench: analog locks and an
  * "O4" 150 MHz below an own VTX on 5880, which the +-30 MHz own-channel skip cannot reach) and the quad's own
@@ -210,6 +248,15 @@ static bool quad_zero_masks(const quad_zero_t *z, unsigned mhz, int32_t strength
 }
 static void quad_selftest(void) {
     const quad_own_t analog = quad_own_link(5806, false, 0, 0), digital = quad_own_link(5800, true, 0, 0);
+    quad_blink_t blink = {0};
+    quad_view_t contact = {.rid = 1};
+    assert(!quad_blink_off(&blink, &contact, 1250000)); /* first seen during blink-off */
+    assert(!quad_blink_off(&blink, &contact, 2249999));
+    assert(quad_blink_off(&blink, &contact, 2750000)); /* unchanged contacts still blink */
+    contact.rid = 0;
+    (void)quad_blink_off(&blink, &contact, 2800000);
+    contact.rid = 1;
+    assert(!quad_blink_off(&blink, &contact, 2800001)); /* reacquisition */
     char l[4][17];
     assert(analog.width == 20 && analog.skip == 30 && digital.width == 40 && digital.skip == 10);
     quad_lines(&(quad_view_t){.own = analog}, false, l);
@@ -221,7 +268,7 @@ static void quad_selftest(void) {
     quad_lines(&(quad_view_t){.own = analog, .analog_name = "R3", .analog_mhz = 5732, .analog_strength = 2150, .rid = 2}, false, l);
     assert(!strcmp(l[0], "RFWR ON") && !strcmp(l[1], "AV R3") && !strcmp(l[2], "5732\x01" "21") && !strcmp(l[3], "DETECTED"));
     quad_lines(&(quad_view_t){.own = analog, .analog_name = "R3", .analog_mhz = 5732, .analog_strength = 2150, .rid = 2}, true, l);
-    assert(!strcmp(l[0], "RFWR ON") && !strcmp(l[1], " ") && !strcmp(l[2], " ") && !strcmp(l[3], " "));   /* blink off */
+    assert(!strcmp(l[0], "RFWR ON") && !strcmp(l[1], "AV R3") && !strcmp(l[2], "5732\x01" "21") && !strcmp(l[3], " "));   /* only DETECTED blinks */
     /* One video contact fills lines 2-3; DV, RC and RID are dropped. Unknown strength = no number. */
     quad_lines(&(quad_view_t){.own = analog, .analog_name = "F1", .analog_mhz = 5740, .analog_strength = INT32_MIN,
                               .digital_kind = SCOUT_RF_AVATAR, .digital_mhz = 5795, .digital_contrast = 3500,
@@ -299,6 +346,24 @@ static bool quad_command(const char *line) {
         quad_own_describe(fc, quad_fc);
         quad_own_describe(used, quad_own());
         snprintf(answer, sizeof answer, "RWR OWN using=%s manual=%s fc=%s\n", used, manual, fc);
+        reply(answer);
+        return true;
+    }
+    if (!strcmp(line, "RWR AV DEBUG ON") || !strcmp(line, "RWR AV DEBUG OFF")) {
+        quad_analog_debug = !strcmp(line, "RWR AV DEBUG ON");
+        reply("OK\n");
+        return true;
+    }
+    if (!strcmp(line, "RWR PERF?")) {
+        char answer[320];
+        snprintf(answer, sizeof answer,
+                 "RWRPERF cycles=%lu cycle_us=%lu max_cycle_us=%lu analog_us=%lu digital_us=%lu control_us=%lu rid_us=%lu ui_gap_max_us=%lu heap_min=%u rid_live=%u rid_history=%u\n",
+                 (unsigned long)quad_perf.cycles, (unsigned long)quad_perf.cycle_last,
+                 (unsigned long)quad_perf.cycle_max, (unsigned long)quad_perf.phase_last[0],
+                 (unsigned long)quad_perf.phase_last[1], (unsigned long)quad_perf.phase_last[2],
+                 (unsigned long)quad_perf.phase_last[3], (unsigned long)quad_perf.ui_gap_max,
+                 (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+                 scout_rid_live(esp_timer_get_time()), scout_rid_recent(esp_timer_get_time()));
         reply(answer);
         return true;
     }
