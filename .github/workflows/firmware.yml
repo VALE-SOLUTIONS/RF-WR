@@ -40,10 +40,20 @@ jobs:
             "XIAO ESP32-C5=out/rfwr-xiao-esp32c5.bin" "NiceMCU ESP32-C5 Mini=out/rfwr-nicemcu-c5-mini.bin"
       - uses: actions/upload-artifact@v4
         with: {name: rfwr-firmware, path: out/*}
-      - name: Release
-        if: startsWith(github.ref, 'refs/tags/v')
-        env: {GH_TOKEN: '${{ github.token }}'}
-        run: gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --generate-notes
+
+  release:   # v* tags: offline flasher, both images and the OSD simulator
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions: {contents: write}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: rfwr-firmware, path: out}
+      - env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          cp tools/analog-osd-simulator.html out/rfwr-osd-simulator.html
+          gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --generate-notes
 
   pages:   # flasher + simulators on GitHub Pages (repo Settings > Pages > Source: GitHub Actions)
     if: github.ref == 'refs/heads/main'

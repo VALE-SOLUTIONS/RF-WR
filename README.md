@@ -121,7 +121,7 @@ Turn on a second VTX on another channel. Within a scan pass (about 8 s) you shou
 
 ## Try it without a quad
 
-Open [`tools/analog-osd-simulator.html`](tools/analog-osd-simulator.html) in Chrome or Edge. Version 3 is the flashed layout.
+Open [`tools/analog-osd-simulator.html`](tools/analog-osd-simulator.html) (also `rfwr-osd-simulator.html` in each [release](../../releases)) in Chrome or Edge. Version 3 is the flashed layout.
 
 - **Simulated:** pick a situation (clear band, analog VTX, everything at once) and see exactly what the goggles would show, horizon bars included.
 - **Live:** with the C5 on USB, press **Connect C5 (live)** to see its real OSD lines without a flight controller.
