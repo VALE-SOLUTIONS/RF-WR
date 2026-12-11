@@ -32,7 +32,7 @@ Ported from `VALE-SOLUTIONS/SignalScout` `firmware-src` at `6422274` (detection 
 ## Build environment (Windows, PowerShell)
 
 - ESP-IDF v6.0.2 at `C:\Users\Riley\esp\esp-idf-v6.0.2`, tools in `C:\Espressif`. Wrapper: `C:\Users\Riley\esp\idf.ps1 <project dir> <idf.py args>`. Quote `-B`, `-p` and `-D...` args, because PowerShell binds a bare `-D` to its own parameter.
-- `quad/` builds a Rust `app_main` (`components/rfwr_app`, std on ESP-IDF): needs the nightly in `components/rfwr_app/rust-toolchain.toml` with `rust-src` (`rustup toolchain install nightly-2026-10-01 -c rust-src`) and libclang (`LIBCLANG_PATH`, e.g. LLVM's `bin`). Leave `RUSTUP_TOOLCHAIN` unset: the old `1.100.0` setting overrides the pinned nightly and the build fails. Host tests still use stable.
+- `quad/` builds a Rust `app_main` (`components/rfwr_app`, std on ESP-IDF): needs the nightly in `components/rfwr_app/rust-toolchain.toml` with `rust-src` (`rustup toolchain install nightly-2026-10-01 -c rust-src -c rustfmt`) and libclang (`LIBCLANG_PATH`, e.g. LLVM's `bin`). Leave `RUSTUP_TOOLCHAIN` unset: the old `1.100.0` setting overrides the pinned nightly and the build fails. Host tests still use stable.
 - Quad build (XIAO):
   ```powershell
   Remove-Item Env:RUSTUP_TOOLCHAIN -ErrorAction SilentlyContinue; $q='C:\Users\Riley\esp\RF-WR\quad'

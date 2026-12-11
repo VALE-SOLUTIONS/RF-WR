@@ -1,4 +1,4 @@
 # std on ESP-IDF is a Tier 3 target: nightly with -Z build-std (Riley's choice, 2026-12-11). Bump on purpose.
 [toolchain]
 channel = "nightly-2026-10-01"
-components = ["rust-src"]
+components = ["rust-src", "rustfmt"]   # rustfmt: esp-idf-sys bindgen output
