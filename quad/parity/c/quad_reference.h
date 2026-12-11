@@ -263,3 +263,55 @@ static size_t quad_text_frame(unsigned slot, const char *text, uint8_t out[41]) 
     memcpy(p + 2, text, p[1]);
     return quad_msp2_frame(0x3007, p, 2 + p[1], out);
 }
+
+/* quad_step()'s view building from cyd_ui.h (883ad8a), verbatim except that the scout state it read
+ * (scout.all.*, scout.control.*, scout_rid_live(), its statics, the global quad_zero) arrives as parameters. */
+typedef struct {
+    int64_t analog_at, analog_age_us;
+    const char *analog_name; unsigned analog_mhz;
+    int32_t analog_strength;
+    scout_rf_hit_t digital;
+    unsigned elrs_hops, dji_matches;
+    int64_t elrs_at, dji_at;
+    unsigned rid_live;
+} quad_seen_t;
+typedef struct { int64_t learned_analog_at; uint16_t zeroed_own; } quad_step_t;
+static void quad_view_from(quad_step_t *st, quad_zero_t *zero, quad_own_t own, const quad_seen_t *seen, int64_t now, quad_view_t *out) {
+#define quad_zero (*zero)
+#define zeroed_own st->zeroed_own
+#define learned_analog_at st->learned_analog_at
+    quad_view_t v = {.own = own};
+    /* A new own channel from the FC means a new VTX picture: zero again. */
+    if (v.own.mhz != zeroed_own) { zeroed_own = v.own.mhz; quad_zero_start(&quad_zero, now); }
+    const bool zeroing = now < quad_zero.until;
+    /* Re-check here too: the own link may have been set after the detection was made. */
+    if (seen->analog_at && now - seen->analog_at < seen->analog_age_us) {
+        const unsigned ch_mhz = seen->analog_mhz;
+        const int32_t strength = seen->analog_strength;
+        if (zeroing && seen->analog_at != learned_analog_at) {
+            quad_zero_learn(&quad_zero, ch_mhz, strength);
+            learned_analog_at = seen->analog_at;
+        }
+        if (!quad_skip_analog_link(own, ch_mhz) && !quad_zero_masks(&quad_zero, ch_mhz, strength))
+            v.analog_name = seen->analog_name, v.analog_mhz = ch_mhz, v.analog_strength = strength;
+    }
+    const scout_rf_hit_t rf = seen->digital;
+    if (rf.kind && rf.mhz) {
+        const int32_t contrast = (int32_t)rf.contrast;
+        if (zeroing) quad_zero_learn(&quad_zero, rf.mhz, contrast);
+        if (!quad_skip_digital_link(own, rf.mhz) && !quad_zero_masks(&quad_zero, rf.mhz, contrast))
+            v.digital_kind = rf.kind, v.digital_mhz = rf.mhz, v.digital_width_khz = rf.width_khz, v.digital_contrast = rf.contrast;
+    }
+    const bool elrs = seen->elrs_hops >= 2 && now - seen->elrs_at < 8000000;
+    const bool dji = seen->dji_matches >= 2 && now - seen->dji_at < 8000000;
+    if (zeroing) quad_zero.elrs |= elrs, quad_zero.dji |= dji;
+    v.elrs = elrs && !quad_zero.elrs;
+    v.dji = dji && !quad_zero.dji;
+    v.rid = seen->rid_live;   /* OSD presence, not the 30 s sighting history. */
+    v.zeroing = zeroing;
+    v.zero_left = zeroing ? (unsigned)((quad_zero.until - now + 999999) / 1000000) : 0;
+    *out = v;
+#undef quad_zero
+#undef zeroed_own
+#undef learned_analog_at
+}

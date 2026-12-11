@@ -21,7 +21,7 @@ SignalScout-shared detection: where possible the shared C file is left untouched
 | Area | Files (C) | State |
 |---|---|---|
 | Digital confirmation (`scout_rf_finish_sweep`) | `scout_digital.h` | Rust in `track.rs`, parity-tested; C caller not switched yet (file is SignalScout-shared) |
-| RF-WR quad layer: own link, skips, zeroing, OSD lines, blink, MSP framing and VTX parser, `RWR OWN` parser | `scout_quad.h` | **Rust** (`quad.rs`), C keeps UART, NVS and console I/O |
+| RF-WR quad layer: own link, skips, zeroing, OSD view and lines, blink, MSP framing and VTX parser, `RWR OWN` parser | `scout_quad.h`, `quad_step()` in `cyd_ui.h` | **Rust** (`quad.rs`), C keeps UART, NVS, console I/O and send timing |
 | Already Rust before the port | `digital.rs`, `composite.rs`, `remote_id.rs`, `rfwr.rs` | Rust |
 | Analog line quality (`scout_video_quality`) | `scout_video.h` | **Rust** (`video.rs`), called from `cyd_ui.h`; `scout_video.h` stays byte-identical to SignalScout and is the reference |
 | Analog sync detector (`fpv_detect`) | `fpv_detect.h` | Rust before the port (`lib.rs`); C fallback kept for SignalScout parity |

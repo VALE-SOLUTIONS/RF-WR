@@ -212,6 +212,68 @@ pub fn zero_masks(z: &Zero, mhz: u32, strength: i32) -> bool {
     })
 }
 
+/// What the scan has seen, as quad_step() reads it from the scout state.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct Seen {
+    pub analog_at: i64,                 // last analog lock, 0 = none
+    pub analog_age_us: i64,             // SCOUT_ALL_ANALOG_AGE_US: older locks are gone
+    pub analog_name: *const u8, pub analog_mhz: u32,
+    pub analog_strength: i32,           // 0.01 dB, i32::MIN = unknown
+    pub digital: crate::track::Hit,     // scout.all.digital.shown
+    pub elrs_hops: u32, pub dji_matches: u32,
+    pub elrs_at: i64, pub dji_at: i64,
+    pub rid_live: u32,
+}
+
+/// quad_step()'s memory between frames.
+#[repr(C)]
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+pub struct Step { pub learned_analog_at: i64, pub zeroed_own: u16 }
+
+/// One OSD frame's view: drops the own link and learned self-emissions, and while zeroing learns
+/// what it sees instead. A new own channel from the FC means a new VTX picture, so zeroing restarts.
+pub fn view(st: &mut Step, z: &mut Zero, own: Own, seen: &Seen, now: i64) -> View {
+    let mut v = View { own, analog_name: core::ptr::null(), analog_mhz: 0, analog_strength: 0, digital_kind: 0,
+                       digital_mhz: 0, digital_width_khz: 0, digital_contrast: 0, elrs: false, dji: false,
+                       rid: 0, zeroing: false, zero_left: 0 };
+    if own.mhz != st.zeroed_own { st.zeroed_own = own.mhz; zero_start(z, now); }
+    let zeroing = now < z.until;
+    // Re-checked here too: the own link may have been set after the detection was made.
+    if seen.analog_at != 0 && now.wrapping_sub(seen.analog_at) < seen.analog_age_us {
+        let (mhz, strength) = (seen.analog_mhz, seen.analog_strength);
+        if zeroing && seen.analog_at != st.learned_analog_at {
+            zero_learn(z, mhz, strength);
+            st.learned_analog_at = seen.analog_at;
+        }
+        if !skip_analog_link(own, mhz) && !zero_masks(z, mhz, strength) {
+            v.analog_name = seen.analog_name;
+            v.analog_mhz = mhz;
+            v.analog_strength = strength;
+        }
+    }
+    let rf = seen.digital;
+    if rf.kind != 0 && rf.mhz != 0 {
+        let contrast = i32::from(rf.contrast);
+        if zeroing { zero_learn(z, rf.mhz.into(), contrast); }
+        if !skip_digital_link(own, rf.mhz.into()) && !zero_masks(z, rf.mhz.into(), contrast) {
+            v.digital_kind = rf.kind.into();
+            v.digital_mhz = rf.mhz.into();
+            v.digital_width_khz = rf.width_khz.into();
+            v.digital_contrast = rf.contrast.into();
+        }
+    }
+    let elrs = seen.elrs_hops >= 2 && now.wrapping_sub(seen.elrs_at) < 8_000_000;
+    let dji = seen.dji_matches >= 2 && now.wrapping_sub(seen.dji_at) < 8_000_000;
+    if zeroing { z.elrs |= elrs; z.dji |= dji; }
+    v.elrs = elrs && !z.elrs;
+    v.dji = dji && !z.dji;
+    v.rid = seen.rid_live;   // OSD presence, not the 30 s sighting history
+    v.zeroing = zeroing;
+    v.zero_left = if zeroing { ((z.until - now + 999_999) / 1_000_000) as u32 } else { 0 };
+    v
+}
+
 /// MSP v2 CRC (DVB-S2, poly 0xD5).
 pub fn crc8(mut crc: u8, p: &[u8]) -> u8 {
     for &b in p {
@@ -326,6 +388,9 @@ mod ffi {
         let (n, len, f) = channel(mhz);
         *name = [n[0], if len == 2 { n[1] } else { 0 }, 0];
         *shown = f;
+    }
+    #[no_mangle] pub unsafe extern "C" fn rust_quad_view(st: *mut Step, z: *mut Zero, own: Own, seen: *const Seen, now: i64, out: *mut View) {
+        *out = view(&mut *st, &mut *z, own, &*seen, now);
     }
     #[no_mangle] pub unsafe extern "C" fn rust_quad_lines(v: *const View, blink_off: bool, out: *mut [[u8; 17]; 4]) { *out = lines(&*v, blink_off); }
     #[no_mangle] pub unsafe extern "C" fn rust_quad_blink_off(b: *mut Blink, v: *const View, now: i64) -> bool { blink_off(&mut *b, &*v, now) }

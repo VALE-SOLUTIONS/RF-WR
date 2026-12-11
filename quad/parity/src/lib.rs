@@ -41,6 +41,8 @@ pub mod reference {
         pub fn ref_rid_live(s: *mut crate::rid::State, now: i64) -> u32;
         pub fn ref_rid_record(s: *mut crate::rid::State, p: *const crate::rid::Packet, now: i64);
         pub fn ref_rid_sizes(out: *mut [u32; 3]) -> u32;
+        pub fn ref_quad_view(st: *mut crate::quad::Step, z: *mut Zero, own: Own, seen: *const crate::quad::Seen, now: i64, out: *mut View);
+        pub fn ref_sizeof_seen() -> u32;
         pub fn ref_sizeof_zero() -> u32;
         pub fn ref_sizeof_view() -> u32;
         pub fn ref_rf_finish_sweep(track: *mut Track) -> bool;

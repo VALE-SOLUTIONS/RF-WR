@@ -2793,6 +2793,18 @@ static void scout_all_step(int64_t now) {
 
 #if CONFIG_SCOUT_QUAD
 /* Same detections and ages as the CYD main menu cards (scout_draw_all). */
+/* What the scan has seen, filled by quad_step() from the scout state; rust_quad_view() turns it into a frame. */
+typedef struct {
+    int64_t analog_at, analog_age_us;
+    const char *analog_name; unsigned analog_mhz;
+    int32_t analog_strength;
+    scout_rf_hit_t digital;
+    unsigned elrs_hops, dji_matches;
+    int64_t elrs_at, dji_at;
+    unsigned rid_live;
+} quad_seen_t;
+typedef struct { int64_t learned_analog_at; uint16_t zeroed_own; } quad_step_t;
+extern void rust_quad_view(quad_step_t *st, quad_zero_t *z, quad_own_t own, const quad_seen_t *seen, int64_t now, quad_view_t *out);
 static void quad_step(int64_t now) {
     static int64_t next_send, next_refresh, next_vtx;
     static char sent[4][17];
@@ -2806,38 +2818,18 @@ static void quad_step(int64_t now) {
     }
     if (now < next_send) return;
     next_send = now + QUAD_SEND_US;
-    quad_view_t v = {.own = quad_own()};
-    /* A new own channel from the FC means a new VTX picture: zero again. */
-    static uint16_t zeroed_own;
-    if (v.own.mhz != zeroed_own) { zeroed_own = v.own.mhz; quad_zero_start(&quad_zero, now); }
-    const bool zeroing = now < quad_zero.until;
-    static int64_t learned_analog_at;
-    /* Re-check here too: the own link may have been set after the detection was made. */
-    if (scout.all.analog_at && now - scout.all.analog_at < SCOUT_ALL_ANALOG_AGE_US) {
-        const scout_channel_t ch = scout_channels[scout.all.analog_channel];
-        const int32_t strength = scout.all.analog_strength;
-        if (zeroing && scout.all.analog_at != learned_analog_at) {
-            quad_zero_learn(&quad_zero, ch.mhz, strength);
-            learned_analog_at = scout.all.analog_at;
-        }
-        if (!quad_skip_analog(ch.mhz) && !quad_zero_masks(&quad_zero, ch.mhz, strength))
-            v.analog_name = ch.name, v.analog_mhz = ch.mhz, v.analog_strength = strength;
-    }
-    const scout_rf_hit_t rf = scout.all.digital.shown;
-    if (rf.kind && rf.mhz) {
-        const int32_t contrast = (int32_t)rf.contrast;
-        if (zeroing) quad_zero_learn(&quad_zero, rf.mhz, contrast);
-        if (!quad_skip_digital(rf.mhz) && !quad_zero_masks(&quad_zero, rf.mhz, contrast))
-            v.digital_kind = rf.kind, v.digital_mhz = rf.mhz, v.digital_width_khz = rf.width_khz, v.digital_contrast = rf.contrast;
-    }
-    const bool elrs = scout.control.elrs_hops >= 2 && now - scout.control.elrs_at < 8000000;
-    const bool dji = scout.control.dji_matches >= 2 && now - scout.control.dji_at < 8000000;
-    if (zeroing) quad_zero.elrs |= elrs, quad_zero.dji |= dji;
-    v.elrs = elrs && !quad_zero.elrs;
-    v.dji = dji && !quad_zero.dji;
-    v.rid = scout_rid_live(now);   /* OSD presence, not the 30 s sighting history. */
-    v.zeroing = zeroing;
-    v.zero_left = zeroing ? (unsigned)((quad_zero.until - now + 999999) / 1000000) : 0;
+    /* Own link, learned self-emissions, zeroing restarts and the control-link mask: rust_quad_view() (quad.rs). */
+    static quad_step_t memory;
+    const quad_seen_t seen = {
+        .analog_at = scout.all.analog_at, .analog_age_us = SCOUT_ALL_ANALOG_AGE_US,
+        .analog_name = scout_channels[scout.all.analog_channel].name, .analog_mhz = scout_channels[scout.all.analog_channel].mhz,
+        .analog_strength = scout.all.analog_strength, .digital = scout.all.digital.shown,
+        .elrs_hops = scout.control.elrs_hops, .dji_matches = scout.control.dji_matches,
+        .elrs_at = scout.control.elrs_at, .dji_at = scout.control.dji_at,
+        .rid_live = scout_rid_live(now),   /* OSD presence, not the 30 s sighting history */
+    };
+    quad_view_t v;
+    rust_quad_view(&memory, &quad_zero, quad_own(), &seen, now, &v);
     char lines[4][17];
     quad_lines(&v, quad_blink_off(&blink, &v, now), lines); /* new contacts show before blinking */
     const bool refresh = now >= next_refresh;

@@ -202,3 +202,45 @@ fn own_command_parser_matches_c() {
         assert_eq!(quad::parse_own(&s), want, "case {i} {:?}", String::from_utf8_lossy(&s));
     }
 }
+
+/// quad_step()'s view over seeded frame sequences: own-channel changes restart zeroing, locks age out,
+/// learned spots mask, control links seen while zeroing stay hidden. Step, zero state and view compared.
+#[test]
+fn frame_views_match_c() {
+    use rfwr_parity::{quad::{Seen, Step}, track::Hit};
+    assert_eq!(unsafe { c::ref_sizeof_seen() } as usize, core::mem::size_of::<Seen>());
+    for seed in 1..=3000 {
+        let mut r = Rng(seed);
+        let (mut sa, mut sb, mut za, mut zb) = (Step::default(), Step::default(), Zero::default(), Zero::default());
+        let mut now = 1 + r.below(1 << 30) as i64;
+        let mut o = own(&mut r);
+        let mut seen = Seen { analog_at: 0, analog_age_us: 16_000_000, analog_name: NAME.as_ptr(), analog_mhz: 0,
+                              analog_strength: 0, digital: Hit::default(), elrs_hops: 0, dji_matches: 0,
+                              elrs_at: 0, dji_at: 0, rid_live: 0 };
+        for step in 0..150 {
+            now += [250_000, r.below(3_000_000) as i64, 10_000_000, 16_000_000, 8_000_000, 0][r.below(6) as usize];
+            if r.below(25) == 0 { o = own(&mut r); }
+            if r.below(3) == 0 {
+                seen.analog_at = if r.below(4) == 0 { 0 } else { now - [0, r.below(20_000_000) as i64, 16_000_000][r.below(3) as usize] };
+                seen.analog_mhz = mhz(&mut r);
+                seen.analog_strength = strength(&mut r);
+            }
+            if r.below(3) == 0 {
+                seen.digital = Hit { mhz: if r.below(5) == 0 { 0 } else { mhz(&mut r) as u16 }, width_khz: r.below(30_000) as u16,
+                                     contrast: r.below(9000) as u16, kind: r.below(5) as u8 };
+            }
+            if r.below(4) == 0 {
+                seen.elrs_hops = r.below(4) as u32;
+                seen.dji_matches = r.below(4) as u32;
+                seen.elrs_at = now - [0, 8_000_000, r.below(10_000_000) as i64][r.below(3) as usize];
+                seen.dji_at = now - [0, 8_000_000, r.below(10_000_000) as i64][r.below(3) as usize];
+            }
+            seen.rid_live = r.below(3) as u32;
+            let va = quad::view(&mut sa, &mut za, o, &seen, now);
+            let mut vb = view(&mut r);
+            unsafe { c::ref_quad_view(&mut sb, &mut zb, o, &seen, now, &mut vb) };
+            assert_eq!((sa, za), (sb, zb), "seed {seed} step {step}");
+            assert_eq!(format!("{va:?}"), format!("{vb:?}"), "seed {seed} step {step}");
+        }
+    }
+}

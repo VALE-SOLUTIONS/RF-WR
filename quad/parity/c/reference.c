@@ -36,3 +36,7 @@ void ref_rid_finish_window(scout_rid_state_t *s, int64_t now) { scout_rid = s; s
 unsigned ref_rid_live(scout_rid_state_t *s, int64_t now) { scout_rid = s; return scout_rid_live(now); }
 void ref_rid_record(scout_rid_state_t *s, const scout_rid_packet_t *p, int64_t now) { scout_rid = s; scout_rid_record(*p, now); }
 unsigned ref_rid_sizes(unsigned out[3]) { out[0] = sizeof(scout_rid_packet_t); out[1] = sizeof(scout_rid_entry_t); out[2] = sizeof(scout_rid_state_t); return 0; }
+void ref_quad_view(quad_step_t *st, quad_zero_t *z, quad_own_t own, const quad_seen_t *seen, int64_t now, quad_view_t *out) {
+    quad_view_from(st, z, own, seen, now, out);
+}
+unsigned ref_sizeof_seen(void) { return sizeof(quad_seen_t); }
