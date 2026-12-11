@@ -97,19 +97,21 @@ static inline void IRAM_ATTR dump_flip_at(uint32_t target16, uint32_t *p0, uint3
     portCLEAR_INTERRUPT_MASK_FROM_ISR(irq);
 }
 
+/* Sentinels, canaries, flip-lag re-ordering and wire packing: rust-scout/src/capture.rs. The register
+ * sequence (arm, go, half flip with interrupts masked, halt) stays here. */
+extern void rust_capture_prepare(uint32_t *w, unsigned n);
+extern unsigned rust_capture_finish(uint32_t *w, unsigned n, bool done, unsigned *lag);
+extern size_t rust_capture_wire(unsigned n, unsigned format);
+extern void rust_capture_pack(uint32_t *b, unsigned n, unsigned format);
+
 /* Contiguous snapshot of n <= BIG_MAX samples into DUMP_BUF[0..n).
  * n <= 16380: one finite dump into the lower half (stock-equivalent).
  * n  > 16380: two halves; the flip lag L is measured exactly from sentinels
  * left in the upper half and the first L samples are dropped, then the data
  * is re-ordered in place so the caller sees one contiguous block. */
 static const char *fast_capture(unsigned n, unsigned div, uint32_t *elapsed) {
-    volatile uint32_t *w = DUMP_WORDS;
     bool big = n > HALF_WORDS - 4;
-    if (big) { for (unsigned j = 0; j < 2 * HALF_WORDS; j++) w[j] = SENTINEL; }
-    else {
-        for (unsigned j = 0; j < n; j++) w[j] = SENTINEL;
-        for (unsigned j = 0; j < 4; j++) w[n + j] = 0x5a5aa5a5u ^ j;
-    }
+    rust_capture_prepare(DUMP_BUF, n);
     unsigned analog_saved[2]; rx_analog_apply(analog_saved);
     uint32_t owner;
     dump_arm(div, big ? 2 * HALF_WORDS : n, false, &owner);
@@ -123,42 +125,14 @@ static const char *fast_capture(unsigned n, unsigned div, uint32_t *elapsed) {
     *elapsed = (uint32_t)(esp_timer_get_time() - t0);
     dump_halt(owner);
     rx_analog_restore(analog_saved);
-    opt_last_t0 = t0; opt_last_p0 = p0; opt_last_p1 = p1; opt_last_lag = 0;
-    if (!done) return "ERR capture_timeout\n";
-    if (!big) {
-        for (unsigned j = 0; j < n; j++) if (w[j] == SENTINEL) return "ERR capture_timeout\n";
-        for (unsigned j = 0; j < 4; j++) if (w[n + j] != (0x5a5aa5a5u ^ j)) return "ERR capture_overrun\n";
-        return NULL;
-    }
-    unsigned L = 0;
-    while (L < FLIP_MARGIN + 1 && w[HALF_WORDS + L] == SENTINEL) L++;
-    opt_last_lag = L;
-    if (L > FLIP_MARGIN) return "ERR capture_flip\n";
-    uint32_t tmp[FLIP_MARGIN];
-    for (unsigned j = 0; j < L; j++) tmp[j] = w[j];
-    memmove(DUMP_BUF, DUMP_BUF + L, (HALF_WORDS - L) * 4);
-    for (unsigned j = 0; j < L; j++) DUMP_BUF[HALF_WORDS - L + j] = tmp[j];
-    memmove(DUMP_BUF + HALF_WORDS, DUMP_BUF + HALF_WORDS + L, (n - HALF_WORDS) * 4);
-    for (unsigned j = 0; j < n; j++) if (DUMP_BUF[j] == SENTINEL) return "ERR capture_timeout\n";
-    return NULL;
+    opt_last_t0 = t0; opt_last_p0 = p0; opt_last_p1 = p1;
+    static const char *const outcome[] = {NULL, "ERR capture_timeout\n", "ERR capture_overrun\n", "ERR capture_flip\n"};
+    return outcome[rust_capture_finish(DUMP_BUF, n, done, &opt_last_lag)];
 }
 
 /* ------------------------------------------------------------- packing */
-static void opt_pack(uint32_t *b, unsigned n, unsigned format) {
-    uint8_t *p = (uint8_t *)b;
-    if (format == 16) {
-        for (unsigned j = 0; j < n; j++) { uint32_t x = b[j]; p[2 * j] = (x >> 2) & 255; p[2 * j + 1] = (x >> 12) & 255; }
-    } else if (format == 20) {
-        for (unsigned j = 0; j < n; j += 2, p += 5) {
-            uint32_t a = b[j] & 0xfffffu, c = j + 1 < n ? b[j + 1] & 0xfffffu : 0;
-            p[0] = a; p[1] = a >> 8; p[2] = (a >> 16) | (c << 4);
-            if (j + 1 < n) { p[3] = c >> 4; p[4] = c >> 12; }
-        }
-    }
-}
-static size_t opt_wire(unsigned n, unsigned format) {
-    return format == 16 ? n * 2 : format == 20 ? (n * 20u + 7u) / 8u : n * 4;
-}
+static void opt_pack(uint32_t *b, unsigned n, unsigned format) { rust_capture_pack(b, n, format); }
+static size_t opt_wire(unsigned n, unsigned format) { return rust_capture_wire(n, format); }
 /* Header "DATA n crc us" (stock) or "DATAT n crc us t0_us seq lag" (stamped). */
 static bool opt_send_frame(const void *payload, size_t bytes, unsigned n, uint32_t elapsed, bool stamped) {
     uint32_t crc = esp_rom_crc32_le(0, payload, bytes);

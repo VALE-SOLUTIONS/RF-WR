@@ -13,6 +13,10 @@ pub mod rid;
 pub mod scan;
 #[path = "../../rust-scout/src/spectrum.rs"]
 pub mod spectrum;
+#[path = "../../rust-scout/src/dc.rs"]
+pub mod dc;
+#[path = "../../rust-scout/src/capture.rs"]
+pub mod capture;
 
 pub mod reference {
     use crate::{quad::{Blink, Own, View, Zero}, track::Track};
@@ -61,6 +65,12 @@ pub mod reference {
         pub fn ref_sin_tab() -> *const [i16; 1024];
         pub fn ref_db100_lt() -> *const [i16; 65];
         pub fn ref_db100(v: u64) -> i32;
+        pub fn ref_capture_prepare(w: *mut u32, n: u32);
+        pub fn ref_capture_finish(w: *mut u32, n: u32, done: bool, lag: *mut u32) -> u32;
+        pub fn ref_capture_pack(b: *mut u32, n: u32, format: u32);
+        pub fn ref_capture_wire(n: u32, format: u32) -> usize;
+        pub fn ref_dc_search(before: *const [f32; 2], base: *const [i32; 2], measure: extern "C" fn(*mut f32) -> bool,
+                             apply: extern "C" fn(i32, i32), out: *mut crate::dc::Dc);
         pub fn ref_fft(x: *mut i32, n: u32);
         pub fn ref_spec_power(samples: *const u32, nfft: u32, navg: u32, out: *mut i16, x: *mut i32, acc: *mut u64);
         pub fn ref_rf_near(a: u32, b: u32) -> bool;

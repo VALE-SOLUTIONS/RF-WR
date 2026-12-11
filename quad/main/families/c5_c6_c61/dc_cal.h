@@ -38,13 +38,15 @@ static bool dc_measure(float m[2]) {
     m[0] = (float)si / (16380.0f * 4.0f); m[1] = (float)sq / (16380.0f * 4.0f);
     return true;
 }
-static int dc_clamp(int v) { return v < 0 ? 0 : v > 511 ? 511 : v; }
 static void dc_apply(int i, int q) {
     phy_pbus_force_test(2, 2, (unsigned)i);
     phy_pbus_force_test(3, 2, (unsigned)q);
     vTaskDelay(pdMS_TO_TICKS(10));
 }
 static float dc_cost(const float m[2]) { return m[0] * m[0] + m[1] * m[1]; }
+typedef struct { float after[2], jac[4]; int best[2]; unsigned steps; } dc_result_t;
+extern void rust_dc_solve(const float before[2], const int base[2], bool (*measure)(float m[2]),
+                          void (*apply)(int i, int q), dc_result_t *out);
 
 static void dc_calibrate(void) {
     prepare_rx();
@@ -65,42 +67,11 @@ static void dc_calibrate(void) {
     dc_forced = true;
     for (unsigned block = 0; block < 4; block++)
         for (unsigned bank = 1; bank <= 2; bank++) phy_pbus_force_test(block, bank, live[block][bank - 1]);
-    int best[2] = {base[0], base[1]};
-    float best_cost = dc_cost(dc_before);
-    int di = base[0] > 495 ? -16 : 16, dq = base[1] > 495 ? -16 : 16;
-    float mi[2], mq[2], obs[2];
-    dc_apply(base[0] + di, base[1]);
-    if (!dc_measure(mi)) { dc_apply(base[0], base[1]); return; }
-    dc_apply(base[0], base[1] + dq);
-    if (!dc_measure(mq)) { dc_apply(base[0], base[1]); return; }
-    float a = (mi[0] - dc_before[0]) / di, b = (mq[0] - dc_before[0]) / dq;
-    float c = (mi[1] - dc_before[1]) / di, d = (mq[1] - dc_before[1]) / dq;
-    dc_jac[0] = a; dc_jac[1] = b; dc_jac[2] = c; dc_jac[3] = d;
-    float det = a * d - b * c;
-    if (fabsf(det) < .002f || fabsf(a) > 4 || fabsf(b) > 4 || fabsf(c) > 4 || fabsf(d) > 4) { dc_apply(base[0], base[1]); return; }
-    for (unsigned step = 0; step < 5 && best_cost > .25f; step++) {
-        float delta[2] = {(-d * dc_after[0] + b * dc_after[1]) / det, (c * dc_after[0] - a * dc_after[1]) / det};
-        bool improved = false;
-        for (unsigned trial = 0; trial < 3; trial++) {
-            int next[2];
-            for (unsigned axis = 0; axis < 2; axis++) {
-                float change = fmaxf(-32.f, fminf(32.f, delta[axis])) / (float)(1u << trial);
-                next[axis] = dc_clamp(best[axis] + (int)roundf(change));
-                if (next[axis] < base[axis] - 96) next[axis] = base[axis] - 96;
-                if (next[axis] > base[axis] + 96) next[axis] = base[axis] + 96;
-            }
-            if (next[0] == best[0] && next[1] == best[1]) break;
-            dc_apply(next[0], next[1]);
-            dc_steps++;
-            if (dc_measure(obs) && dc_cost(obs) < best_cost) {
-                best_cost = dc_cost(obs); best[0] = next[0]; best[1] = next[1];
-                memcpy(dc_after, obs, sizeof(obs)); improved = true; break;
-            }
-        }
-        if (!improved) break;
-    }
-    dc_apply(best[0], best[1]);      /* the last trial may be worse: latch the best measured codes */
-    dc_best[0] = best[0]; dc_best[1] = best[1];
+    /* Response measurement and Newton search: rust-scout/src/dc.rs, calling back dc_measure and dc_apply. */
+    dc_result_t r;
+    rust_dc_solve(dc_before, base, dc_measure, dc_apply, &r);
+    memcpy(dc_after, r.after, sizeof(dc_after)); memcpy(dc_jac, r.jac, sizeof(dc_jac));
+    dc_best[0] = r.best[0]; dc_best[1] = r.best[1]; dc_steps = r.steps;
 }
 static void dc_report(void) {
     char h[200];

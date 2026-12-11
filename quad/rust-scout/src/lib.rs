@@ -2,7 +2,9 @@
 // FPV Scout's detector, confirmation, navigation, spectrum and composite core.
 #![cfg_attr(not(test), no_std)]
 
+mod capture;
 mod composite;
+mod dc;
 mod digital;
 mod remote_id;
 mod quad;

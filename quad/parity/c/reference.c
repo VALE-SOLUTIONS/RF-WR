@@ -65,3 +65,14 @@ void ref_fft(int32_t *x, unsigned n) { dsp_init_tables(); fft_i32(x, n); }
 void ref_spec_power(const uint32_t *samples, unsigned nfft, unsigned navg, int16_t *out, int32_t *x, uint64_t *acc) {
     spec_power(samples, nfft, navg, out, x, acc);
 }
+
+#include "dc_reference.h"
+void ref_dc_search(const float before[2], const int base[2], bool (*measure)(float *), void (*apply)(int, int), dc_result_t *out) {
+    ref_measure = measure; ref_apply = apply; dc_search(before, base, out);
+}
+
+#include "capture_reference.h"
+void ref_capture_prepare(uint32_t *w, unsigned n) { cap_prepare(w, n); }
+unsigned ref_capture_finish(uint32_t *w, unsigned n, bool done, unsigned *lag) { return cap_finish(w, n, done, lag); }
+void ref_capture_pack(uint32_t *b, unsigned n, unsigned format) { opt_pack(b, n, format); }
+size_t ref_capture_wire(unsigned n, unsigned format) { return opt_wire(n, format); }

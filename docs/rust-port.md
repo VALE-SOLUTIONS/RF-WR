@@ -35,7 +35,9 @@ Chosen 2026-12-11: port what the XIAO and NiceMCU quad images run and delete the
 | Remote ID bookkeeping: merge, signal trend, 30 s expiry, sighting store, OSD presence windows, name-match filing | `scout_remote_id.h` | **Rust** (`rid.rs`); decoding was already Rust (`remote_id.rs`); Wi-Fi/BLE radio control and channel schedule stay C |
 | Power spectrum for the scan loop and `SPEC`/`SWEEP`: mean removal, Hann window, FFT (in IRAM, as before), averaging, 0.01 dB | `spec_compute`, `fft_i32`, `db100_u64` in `c5_dsp.h` | **Rust** (`spectrum.rs`); the sine and log2 tables are still built in C (newlib float) and passed in, so the device values are unchanged |
 | Rest of demod and spectrum DSP | `demod_dsp.h`, `c5_*.h`, `cspec_dsp.h`, `spectrum*.c` | C |
-| Capture and PHY | `parlio_cap.h`, `c5_engine.h`, `dc_cal.h`, `receiver.c` | C (last: needs hardware to verify) |
+| Capture bookkeeping: sentinels, overrun canaries, two-half flip lag and re-order, wire packing | `fast_capture`, `opt_pack`, `opt_wire` in `c5_engine.h` | **Rust** (`capture.rs`). Fixes a C crash: n = 16381..16383 (reachable from `DDC`) memmoved ~4 G words |
+| DC DAC search (response, Newton steps, latch) | `dc_calibrate` in `dc_cal.h` | **Rust** (`dc.rs`), calling back the C measurement and PBUS writes |
+| Register access: dump arm/go/flip/halt, PBUS takeover, PARLIO, receiver bring-up | `c5_engine.h`, `dc_cal.h`, `parlio_cap.h`, `receiver.c` | C. Raw register writes and FreeRTOS critical sections gain nothing from a 1:1 Rust copy without `esp-idf-sys`; they move with the `esp-idf-svc` entry point |
 | Entry point, UART, NVS, USB console | `receiver.c`, `scout_quad.h` | C, moves to `esp-idf-svc` at the end |
 
 Hardware: nothing ported has been on a board yet. `quad_selftest()` still runs at boot and now asserts the Rust code; check for `RWR quad selftest OK` on USB after flashing.
