@@ -22,7 +22,7 @@ jobs:
             cc -std=c11 -O2 -DSCOUT_RUST_CORE -Itests/scout/stubs -o /tmp/test_$t tests/scout/test_$t.c /tmp/eh.c rust-scout/target/release/libfpv_scout_core.a -lm
             /tmp/test_$t
           done
-          cc -std=c11 -O2 -Itests/scout/stubs -o /tmp/test_rid_presence tests/scout/test_rid_presence.c && /tmp/test_rid_presence
+          cc -std=c11 -O2 -Itests/scout/stubs -o /tmp/test_rid_presence tests/scout/test_rid_presence.c /tmp/eh.c rust-scout/target/release/libfpv_scout_core.a -lm && /tmp/test_rid_presence
           python3 -m unittest tests.test_signalscout_parity tests.test_quad_performance tests.test_quad_analog_shortlist tests.test_quad_analog_priority tests.test_quad_analog_verification tests.test_quad_analog_gain
 
   build:   # one image per board, then one offline flasher page holding both

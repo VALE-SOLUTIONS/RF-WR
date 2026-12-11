@@ -24,3 +24,15 @@ bool ref_quad_parse_own(const char *args, quad_own_t *own) { return quad_parse_o
 unsigned ref_sizeof_zero(void) { return sizeof(quad_zero_t); }
 unsigned ref_sizeof_view(void) { return sizeof(quad_view_t); }
 size_t ref_quad_text_frame(unsigned slot, const char *text, uint8_t out[41]) { return quad_text_frame(slot, text, out); }
+
+#include "rid_reference.h"
+void ref_rid_merge(scout_rid_report_t *r, const scout_rid_report_t *old) { scout_rid_merge(r, old); }
+void ref_rid_trend_add(scout_rid_entry_t *e, int64_t now) { scout_rid_trend_add(e, now); }
+int ref_rid_trend(const scout_rid_entry_t *e, int64_t now) { return scout_rid_trend(e, now); }
+void ref_rid_store(scout_rid_entry_t list[SCOUT_RID_CAPACITY], const scout_rid_packet_t *p, int64_t now) { scout_rid_store(list, *p, now); }
+unsigned ref_rid_recent(scout_rid_state_t *s, int64_t now) { scout_rid = s; return scout_rid_recent(now); }
+unsigned ref_rid_names(scout_rid_state_t *s, int64_t now) { scout_rid = s; return scout_rid_names(now); }
+void ref_rid_finish_window(scout_rid_state_t *s, int64_t now) { scout_rid = s; scout_rid_finish_window(now); }
+unsigned ref_rid_live(scout_rid_state_t *s, int64_t now) { scout_rid = s; return scout_rid_live(now); }
+void ref_rid_record(scout_rid_state_t *s, const scout_rid_packet_t *p, int64_t now) { scout_rid = s; scout_rid_record(*p, now); }
+unsigned ref_rid_sizes(unsigned out[3]) { out[0] = sizeof(scout_rid_packet_t); out[1] = sizeof(scout_rid_entry_t); out[2] = sizeof(scout_rid_state_t); return 0; }

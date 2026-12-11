@@ -210,6 +210,7 @@ pub fn quality(samples: &[u32], polarity: i32, u2: &mut [i32], lv: &mut [i32], p
 }
 
 /// One line's verdict on a given unwrapped phase (lets tests reach the impulse and bad-window limits).
+#[allow(dead_code)] // reached only by quad/parity
 pub fn line_counts(u2: &mut [i32], polarity: i32, edge: i32, porch: i32, depth: i32, pal: bool) -> bool {
     Decoder { pol: polarity, u2, lv: &mut [], p: &mut [], np: 0 }.active_line_clean(edge, porch, depth, pal)
 }

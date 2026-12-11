@@ -27,7 +27,7 @@ SignalScout-shared detection: where possible the shared C file is left untouched
 | Analog sync detector (`fpv_detect`) | `fpv_detect.h` | Rust before the port (`lib.rs`); C fallback kept for SignalScout parity |
 | Analog LCD preview | rest of `scout_video.h` | C, unused headless; not worth porting while the quad has no screen |
 | Scan loop, probe, shortlist, console | `cyd_ui.h` (3,000 lines) | C |
-| Remote ID presence | `scout_remote_id.h` | C |
+| Remote ID bookkeeping: merge, signal trend, 30 s expiry, sighting store, OSD presence windows, name-match filing | `scout_remote_id.h` | **Rust** (`rid.rs`); decoding was already Rust (`remote_id.rs`); Wi-Fi/BLE radio control and channel schedule stay C |
 | Demod and spectrum DSP | `demod_dsp.h`, `c5_*.h`, `cspec_dsp.h`, `spectrum*.c` | C |
 | Capture and PHY | `parlio_cap.h`, `c5_engine.h`, `dc_cal.h`, `receiver.c` | C (last: needs hardware to verify) |
 | Entry point, UART, NVS, USB console | `receiver.c`, `scout_quad.h` | C, moves to `esp-idf-svc` at the end |

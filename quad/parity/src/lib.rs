@@ -7,6 +7,8 @@ pub mod track;
 pub mod quad;
 #[path = "../../rust-scout/src/video.rs"]
 pub mod video;
+#[path = "../../rust-scout/src/rid.rs"]
+pub mod rid;
 
 pub mod reference {
     use crate::{quad::{Blink, Own, View, Zero}, track::Track};
@@ -29,6 +31,16 @@ pub mod reference {
         pub fn ref_video_quality(samples: *const u32, polarity: i32, u2: *mut i32, lv: *mut i32,
                                  p: *mut crate::video::Pulse, np: *mut u32) -> u32;
         pub fn ref_active_video_quality(u2: *const i32, polarity: i32, edge: i32, porch: i32, depth: i32, pal: bool) -> u32;
+        pub fn ref_rid_merge(r: *mut crate::rid::Report, old: *const crate::rid::Report);
+        pub fn ref_rid_trend_add(e: *mut crate::rid::Entry, now: i64);
+        pub fn ref_rid_trend(e: *const crate::rid::Entry, now: i64) -> i32;
+        pub fn ref_rid_store(list: *mut [crate::rid::Entry; 4], p: *const crate::rid::Packet, now: i64);
+        pub fn ref_rid_recent(s: *mut crate::rid::State, now: i64) -> u32;
+        pub fn ref_rid_names(s: *mut crate::rid::State, now: i64) -> u32;
+        pub fn ref_rid_finish_window(s: *mut crate::rid::State, now: i64);
+        pub fn ref_rid_live(s: *mut crate::rid::State, now: i64) -> u32;
+        pub fn ref_rid_record(s: *mut crate::rid::State, p: *const crate::rid::Packet, now: i64);
+        pub fn ref_rid_sizes(out: *mut [u32; 3]) -> u32;
         pub fn ref_sizeof_zero() -> u32;
         pub fn ref_sizeof_view() -> u32;
         pub fn ref_rf_finish_sweep(track: *mut Track) -> bool;
