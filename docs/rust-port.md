@@ -1,6 +1,6 @@
 # Rust port
 
-Goal: all RF-WR firmware code in Rust, as far as practical. Chosen 2026-12-11: **std on ESP-IDF (`esp-idf-svc`), incremental**.
+Goal: all RF-WR firmware code in Rust, as far as practical. Chosen 2026-12-11: **std on ESP-IDF, incremental**. Rust `app_main` on a pinned nightly (Riley's choice, 2026-12-11), through `esp-idf-sys`; see "Rust app_main" below for why not `esp-idf-svc` yet.
 
 ## What "pure Rust" can and cannot mean here
 
@@ -20,6 +20,20 @@ SignalScout-shared detection: where possible the shared C file is left untouched
 
 Chosen 2026-12-11: port what the XIAO and NiceMCU quad images run and delete the rest. The inherited FPV Scout / ESPsoup code for nine other chips (ESP32, C2, C3, C6, C61, H2, S2, S3, S31), the USB/Ethernet streaming app, the LCD UI and fonts, the S2 ROM console, ring capture and the release/packaging tools were removed, with their tests. The cut list came from the compiler: every file in `compile_commands.json` plus every header `ninja -t deps` reports for `build-quad` and `build-nicemcu` was kept. `main/CMakeLists.txt` now refuses any target but `esp32c5`. License, NOTICE and provenance files stay as they were; `#if CONFIG_IDF_TARGET_ESP32C6/C61` branches inside kept files go when each file is ported.
 
+## Rust app_main (step 10)
+
+`components/rfwr_app` is a Cargo crate built by `idf.py` (CMake `ExternalProject`, the esp-idf-template cmake layout), so partitions, sdkconfig, flash_args and the Espressif blobs are unchanged. It links `rust-scout` (feature `std`) and owns `app_main`: log silencing and NVS init are Rust, then it calls the C `rfwr_main` (USB, Wi-Fi bring-up, console loop), which moves over next.
+
+What it took, so nobody has to rediscover it:
+
+- **Toolchain: `nightly-2026-10-01`**, pinned in `rust-toolchain.toml`, with `rust-src` (`-Z build-std=std,panic_abort`). Later nightlies ship std with libc 0.2.190+, whose ESP-IDF `stat` has `st_mtim` while std still reads `st_mtime`, so std does not compile for `*-esp-espidf` (rust-lang/rust#164555, open). Bump only to a nightly where that is fixed.
+- **newlib** (`CONFIG_LIBC_NEWLIB=y` in `sdkconfig.defaults.quad`): std has no picolibc support, the ESP-IDF v6 default. The C firmware builds the same otherwise (only the libc lines of sdkconfig differ). The sine and log2 tables and `RWR OWN` parsing now run on newlib, which picolibc's math and stdlib derive from; check them on the board.
+- **`esp-idf-sys`, not `esp-idf-svc`**: svc 0.54 and hal 0.48 compile every driver module, so they need all IDF drivers, fatfs, spiffs and WPS in the build, and svc's BLE extended-advertising code does not compile with the observer-only NimBLE config Remote ID uses. Revisit when that changes; sys covers everything the port needs.
+- **bindgen sees every component's include dirs** (`esp-idf-sys` turns on bindings for each component in the link) and the Cargo target dir is keyed on an sdkconfig + component hash, because esp-idf-sys's cmake mode never reruns its build script on its own.
+- **`-Cpanic=immediate-abort`**: a panic traps, as the `no_std` core did. Panic formatting would cost RAM the NiceMCU does not have.
+- **NiceMCU RAM**: static data must end below the RF dump bank at 0x40820000 (`sram_guard.ld`). Newlib's stdio state cost ~550 B; the FFT's butterflies were rewritten over chunks (no bounds checks, 460 B of IRAM instead of 520) to win it back. 152 B spare remain (232 before).
+- Image size: +38 KB on both boards (std, newlib).
+
 ## Status
 
 | Area | Files (C) | State |
@@ -37,12 +51,14 @@ Chosen 2026-12-11: port what the XIAO and NiceMCU quad images run and delete the
 | Rest of demod and spectrum DSP | `demod_dsp.h`, `c5_*.h`, `cspec_dsp.h`, `spectrum*.c` | C |
 | Capture bookkeeping: sentinels, overrun canaries, two-half flip lag and re-order, wire packing | `fast_capture`, `opt_pack`, `opt_wire` in `c5_engine.h` | **Rust** (`capture.rs`). Fixes a C crash: n = 16381..16383 (reachable from `DDC`) memmoved ~4 G words |
 | DC DAC search (response, Newton steps, latch) | `dc_calibrate` in `dc_cal.h` | **Rust** (`dc.rs`), calling back the C measurement and PBUS writes |
-| Register access: dump arm/go/flip/halt, PBUS takeover, PARLIO, receiver bring-up | `c5_engine.h`, `dc_cal.h`, `parlio_cap.h`, `receiver.c` | C. Raw register writes and FreeRTOS critical sections gain nothing from a 1:1 Rust copy without `esp-idf-sys`; they move with the `esp-idf-svc` entry point |
-| Entry point, UART, NVS, USB console | `receiver.c`, `scout_quad.h` | C, moves to `esp-idf-svc` at the end |
+| Register access: dump arm/go/flip/halt, PBUS takeover, PARLIO, receiver bring-up | `c5_engine.h`, `dc_cal.h`, `parlio_cap.h`, `receiver.c` | C; next, now that `esp-idf-sys` is linked |
+| Entry point: `app_main`, log level, NVS init | `receiver.c` | **Rust** (`components/rfwr_app`), calls C `rfwr_main` |
+| USB console, Wi-Fi bring-up, UART, NVS settings | `receiver.c`, `scout_quad.h` | C, moving into `rfwr_app` |
 
 Hardware: nothing ported has been on a board yet. `quad_selftest()` still runs at boot and now asserts the Rust code; check for `RWR quad selftest OK` on USB after flashing.
 
 ## Known limits
 
 - The host gates link `rust-scout` built for the host. On Windows with `SCOUT_TEST_CC=zig.exe`, Rust's default host target is MSVC; if linking fails there, use `rustup target add x86_64-pc-windows-gnu` and build `rust-scout` for it, or run the gates in WSL.
-- `RWR OWN` numbers past 4,294,967,295 saturate (newlib's behaviour, which is what the device ran); the host C test library wraps instead, so the parity test stays at 9 digits.
+- `RWR OWN` numbers past 4,294,967,295 saturate (newlib's `strtoul`, which the device uses since step 10); the host C test library wraps instead, so the parity test stays at 9 digits.
+- Windows: `esp-idf-sys` warns about the long Cargo output path (`ESP_IDF_PATH_ISSUES=warn`); its 88-character limit guards its own ESP-IDF build, which `idf.py` does here. Not yet tried on Riley's PC.

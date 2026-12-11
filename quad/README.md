@@ -6,7 +6,7 @@ The firmware is moving to Rust module by module: see [docs/rust-port.md](../docs
 
 ## Build
 
-ESP-IDF v6.0.2 and Rust 1.100.0 with the `riscv32imac-unknown-none-elf` target. The build commands for both boards are in the [project README](../README.md#1-flash-the-c5).
+ESP-IDF v6.0.2, the Rust nightly pinned in `components/rfwr_app/rust-toolchain.toml` (with `rust-src`) and libclang. `app_main` is Rust (`components/rfwr_app`, std on ESP-IDF via `esp-idf-sys`); the detection core is `rust-scout`. The build commands for both boards are in the [project README](../README.md#1-flash-the-c5).
 
 ## Host tests
 

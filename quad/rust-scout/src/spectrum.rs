@@ -18,21 +18,22 @@ pub fn fft(x: &mut [i32], n: usize, sin: &[i16; 1024]) {
         j ^= bit;
         if i < j { x.swap(2 * i, 2 * j); x.swap(2 * i + 1, 2 * j + 1); }
     }
+    // Butterflies over chunks: no index arithmetic, so no bounds checks in the IRAM hot loop.
     let mut len = 2;
     while len <= n {
         let step = 1024 / len;
-        for i in (0..n).step_by(len) {
-            for k in 0..len / 2 {
+        for blk in x[..2 * n].chunks_exact_mut(2 * len) {
+            let (lo, hi) = blk.split_at_mut(len);
+            for (k, (a, b)) in lo.chunks_exact_mut(2).zip(hi.chunks_exact_mut(2)).enumerate() {
                 let c = i64::from(sin[(k * step + 256) & 1023]);
                 let s = -i64::from(sin[(k * step) & 1023]);
-                let (a, b) = (2 * (i + k), 2 * (i + k + len / 2));
-                let (b0, b1) = (i64::from(x[b]), i64::from(x[b + 1]));
+                let (b0, b1) = (i64::from(b[0]), i64::from(b[1]));
                 let br = ((b0 * c - b1 * s) >> 14) as i32;
                 let bi = ((b0 * s + b1 * c) >> 14) as i32;
-                x[b] = x[a].wrapping_sub(br);
-                x[b + 1] = x[a + 1].wrapping_sub(bi);
-                x[a] = x[a].wrapping_add(br);
-                x[a + 1] = x[a + 1].wrapping_add(bi);
+                b[0] = a[0].wrapping_sub(br);
+                b[1] = a[1].wrapping_sub(bi);
+                a[0] = a[0].wrapping_add(br);
+                a[1] = a[1].wrapping_add(bi);
             }
         }
         len <<= 1;

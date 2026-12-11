@@ -45,10 +45,11 @@ RF-WR uses Betaflight's four **Custom message** lines as a small block on the ri
 
 **Easiest, no toolchain:** use the hosted flasher (GitHub Pages, once enabled; see [AGENTS.md](AGENTS.md)) or download `rfwr-flasher.html` from the latest [release](../../releases), open it in Chrome or Edge, pick your board, hold **BOOT**, tap **RST**, release **BOOT**, press **Flash**. It works offline and holds both boards' firmware.
 
-**Or build it yourself.** You need [ESP-IDF v6.0.2](https://docs.espressif.com/projects/esp-idf/en/v6.0.2/esp32c5/get-started/) and Rust 1.100.0 with the `riscv32imac-unknown-none-elf` target. For the **NiceMCU C5 Mini**:
+**Or build it yourself.** You need [ESP-IDF v6.0.2](https://docs.espressif.com/projects/esp-idf/en/v6.0.2/esp32c5/get-started/), the Rust nightly pinned in `quad/components/rfwr_app/rust-toolchain.toml` with `rust-src`, and libclang (for `esp-idf-sys` bindings; on Windows install LLVM and point `LIBCLANG_PATH` at its `bin`). Do not set `RUSTUP_TOOLCHAIN`: it overrides the pinned nightly. For the **NiceMCU C5 Mini**:
 
 ```powershell
-$env:RUSTUP_TOOLCHAIN = '1.100.0'
+rustup toolchain install nightly-2026-10-01 -c rust-src   # once
+$env:LIBCLANG_PATH = 'C:\Program Files\LLVM\bin'          # once per shell, if libclang is not on PATH
 idf.py -C quad -B quad/build-nicemcu -DIDF_TARGET=esp32c5 "-DSDKCONFIG=quad/build-nicemcu/sdkconfig" "-DSDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.defaults.esp32c5;sdkconfig.defaults.cyd-c5;sdkconfig.defaults.quad;sdkconfig.defaults.nicemcu" build
 ```
 

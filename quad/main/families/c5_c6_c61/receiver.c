@@ -253,14 +253,8 @@ static bool ring_test(const char *line) {
 
 static void handle_command(char *line);
 
-void app_main(void) {
-
-    esp_log_level_set("*",ESP_LOG_NONE);
-    esp_err_t e=nvs_flash_init();
-    if(e==ESP_ERR_NVS_NO_FREE_PAGES||e==ESP_ERR_NVS_NEW_VERSION_FOUND) {
-        ESP_ERROR_CHECK(nvs_flash_erase());e=nvs_flash_init();
-    }
-    ESP_ERROR_CHECK(e);
+/* Called from the Rust app_main (components/rfwr_app) after it has silenced logs and initialised NVS. */
+void rfwr_main(void) {
 #if CONFIG_ESPSOUP_CYD_UI
     cyd_ui_init();
 #endif

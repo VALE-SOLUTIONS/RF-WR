@@ -1,0 +1,28 @@
+[package]
+name = "rfwr-app"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+
+# Built by components/rfwr_app/CMakeLists.txt inside idf.py; esp-idf-sys reads the IDF build's includes and
+# sdkconfig from the CARGO_CMAKE_BUILD_* variables it passes.
+[lib]
+crate-type = ["staticlib"]
+harness = false
+
+[dependencies]
+# esp-idf-sys only: esp-idf-svc 0.54 / esp-idf-hal 0.48 do not compile against this trimmed component set
+# (they assume every IDF driver plus fatfs/spiffs/WPS are built, and svc's BLE ext-adv code needs a GATT role).
+esp-idf-sys = { version = "0.39.0", default-features = false, features = ["std", "native"] }
+fpv-scout-core = { path = "../../rust-scout", features = ["std", "device-bench"] }
+
+[build-dependencies]
+embuild = "0.33.7"
+
+[profile.release]
+# Same as rust-scout had on its own: the detection loop is timing-sensitive.
+opt-level = 3
+codegen-units = 1
+lto = true
+panic = "abort"

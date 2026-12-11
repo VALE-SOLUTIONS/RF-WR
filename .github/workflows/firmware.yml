@@ -35,9 +35,11 @@ jobs:
     env: {CARGO_HOME: /opt/cargo, RUSTUP_HOME: /opt/rustup}   # $HOME differs from euid home in the container
     steps:
       - uses: actions/checkout@v4
-      - name: Rust 1.100.0 + RISC-V target
+      - name: Rust nightly (rust-src for -Z build-std) + libclang for esp-idf-sys bindgen
         run: |
-          curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.100.0 -t riscv32imac-unknown-none-elf
+          apt-get update && apt-get install -y --no-install-recommends libclang-dev
+          tc=$(sed -n 's/^channel = "\(.*\)"/\1/p' quad/components/rfwr_app/rust-toolchain.toml)
+          curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain "$tc" -c rust-src
           echo "$CARGO_HOME/bin" >> "$GITHUB_PATH"
       - name: Build XIAO and NiceMCU
         run: |
