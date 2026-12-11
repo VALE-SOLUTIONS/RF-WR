@@ -111,7 +111,7 @@ static struct {
     bool log_clear_confirm;
     int log_selection;
     char log_status[40];
-    int64_t rid_log_seen[2];
+    int64_t rid_log_seen[3];   /* Wi-Fi, Bluetooth, drone names */
     scout_candidate_t candidates[SCOUT_CONTENDERS + 1];
     unsigned candidate_count, compare_index, compare_round, last_compared;
     bool comparing, rechecking;
@@ -387,12 +387,12 @@ static void scout_open_page(unsigned page) {
     if (page != SCOUT_MENU) scout_clear_signal();
     if (page == SCOUT_BENCH) scout_bench_open();
     if (page == SCOUT_REMOTE_ID) {
-        if (!from_menu) scout.rid_log_seen[0] = scout.rid_log_seen[1] = 0;
+        if (!from_menu) memset(scout.rid_log_seen,0,sizeof(scout.rid_log_seen));
         scout_rid_start();
     }
     if (page == SCOUT_MENU) {
         scout.all = (scout_all_t){0};
-        scout.rid_log_seen[0] = scout.rid_log_seen[1] = 0;
+        memset(scout.rid_log_seen,0,sizeof(scout.rid_log_seen));
         scout_start_auto(false);
     }
 }
@@ -974,7 +974,7 @@ static void scout_rf_probe(unsigned centre) {
     if (!check.width_khz || abs(estimate - confirmed) > 2500) return;
 
     uint32_t profiles = 0;
-    if (mhz >= 5725 && mhz <= 5850 && shape.width_khz >= 6250) profiles |= SCOUT_TIMING_O4;
+    if (mhz >= 5725 && mhz <= 5850 && shape.width_khz >= 6250) profiles |= SCOUT_TIMING_O4 | SCOUT_TIMING_DJI_15;
     if (mhz >= 5650 && mhz <= 5925 && shape.width_khz >= 14000 && shape.width_khz <= 24000)
         profiles |= SCOUT_TIMING_AVATAR;
 
@@ -983,12 +983,28 @@ static void scout_rf_probe(unsigned centre) {
         const uint32_t match = scout_rf_timing(DUMP_BUF, FPV_SAMPLES, profiles, NULL);
         if (match == SCOUT_TIMING_O4) kind = SCOUT_RF_O4;
         if (match == SCOUT_TIMING_AVATAR) kind = SCOUT_RF_AVATAR;
+        if (match == SCOUT_TIMING_DJI_15) kind = SCOUT_RF_DJI;
     }
-    if (cal_digital && kind == SCOUT_RF_UNKNOWN && scout_cal_analog_sync(mhz)) return;
-    scout_rf_hit_t *best = scout.page == SCOUT_MENU ? &scout.all.digital.best : &scout.digital.best;
+    /* An analog FPV transmitter is wide enough to pass for a digital one: drop a hit on top of a known
+     * analog channel, and an unconfirmed one (no known timing) that carries analog sync. */
+    if (scout.all.analog_at && esp_timer_get_time() - scout.all.analog_at < SCOUT_ALL_ANALOG_AGE_US &&
+        abs((int)scout_channels[scout.all.analog_channel].mhz - (int)mhz) <= 25) return;
+    if (kind == SCOUT_RF_UNKNOWN && scout_cal_analog_sync(mhz)) return;
+    const bool menu = scout.page == SCOUT_MENU;
+    const scout_rf_hit_t hit = {mhz, shape.width_khz, shape.contrast, kind};
+    scout_rf_hit_t *best = menu ? &scout.all.digital.best : &scout.digital.best;
+    bool replace = false;
+#if CONFIG_SCOUT_QUAD
+    /* SignalScout's friendly rule on RF-WR's zeroing: a learned self-emission stays off the menu and never
+     * hides a new signal. While zeroing nothing is filtered, so quad_step() can learn it. */
+    const int64_t probed = esp_timer_get_time();
+    if (menu && !cal_digital && probed >= quad_zero.until) {
+        if (quad_zero_masks(&quad_zero, mhz, (int32_t)shape.contrast)) return;
+        replace = best->kind && quad_zero_masks(&quad_zero, best->mhz, (int32_t)best->contrast);
+    }
+#endif
     const bool named = kind > SCOUT_RF_UNKNOWN, best_named = best->kind > SCOUT_RF_UNKNOWN;
-    if ((named && !best_named) || (named == best_named && shape.contrast > best->contrast))
-        *best = (scout_rf_hit_t){mhz, shape.width_khz, shape.contrast, kind};
+    if (replace || (named && !best_named) || (named == best_named && shape.contrast > best->contrast)) *best = hit;
 }
 #endif
 static void scout_spectrum_step(int64_t now) {
@@ -1042,9 +1058,9 @@ static void scout_spectrum_step(int64_t now) {
             if (scout_rf_finish_sweep(track)) scout.dirty = true;
             const scout_rf_hit_t shown = track->shown;
             if (observed.kind && track->seen >= 2 && shown.kind)
-                scout_log_record(SCOUT_LOG_DIGITAL + shown.kind - SCOUT_RF_UNKNOWN, shown.mhz, observed.contrast / 100, now);
+                scout_log_record(scout_log_rf_kind(shown.kind), shown.mhz, observed.contrast / 100, now);
             if (!observed.kind && !shown.kind && before.kind)
-                scout_log_lost(SCOUT_LOG_DIGITAL + before.kind - SCOUT_RF_UNKNOWN, before.mhz, now);
+                scout_log_lost(scout_log_rf_kind(before.kind), before.mhz, now);
         }
     }
 }
@@ -1139,8 +1155,7 @@ static void scout_draw(int64_t now) {
     const char *hint = hit || locked ? "Analog video preview" : "No confirmed video";
     char rf_detail[48];
     if (scout.digital.shown.kind && mode == FPV_SCAN && !scout.comparing && !error) {
-        static const char *const labels[] = {"", "Digital signal", "Likely DJI O4", "Likely Avatar"};
-        label = labels[scout.digital.shown.kind];
+        label = scout_rf_name(scout.digital.shown.kind);
         snprintf(rf_detail, sizeof(rf_detail), "~%u MHz  /  %s", scout.digital.shown.mhz,
                  scout.digital.shown.kind == SCOUT_RF_UNKNOWN ? "Type unconfirmed" : "Medium confidence");
         hint = rf_detail;
@@ -1410,8 +1425,7 @@ static void scout_cal_result_lines(unsigned tool, const scout_cal_reference_t *r
         snprintf(secondary,48,"LQ %u%%   Picture %d%%",r->quality,r->level);
         break;
     case SCOUT_CAL_DIGITAL:
-        snprintf(primary,48,"%s   %u MHz",r->signal == SCOUT_RF_O4 ? "Likely DJI O4" :
-                 r->signal == SCOUT_RF_AVATAR ? "Likely Avatar" : "Unclassified RF",r->mhz);
+        snprintf(primary,48,"%s   %u MHz",r->signal > SCOUT_RF_UNKNOWN ? scout_rf_name(r->signal) : "Unclassified RF",r->mhz);
         snprintf(secondary,48,"Contrast %d dB",r->level / 100);
         break;
     case SCOUT_CAL_CONTROL:
@@ -1566,7 +1580,7 @@ static void scout_draw_remote_id(int64_t now) {
         snprintf(details,sizeof(details),"%s  /  %d dBm  /  %u s",
                  transport,p->rssi,(unsigned)((now-seen)/1000000));
         const scout_bg_label_t lines[] = {
-            {20,y+3,p->id[0] ? p->id : "Waiting for aircraft ID",white,CYD_FONT_UI},
+            {20,y+3,p->report.id[0] ? p->report.id : "Waiting for aircraft ID",white,CYD_FONT_UI},
             {20,y+22,details,muted,CYD_FONT_SMALL},
         };
         scout_pill(12,y,width-24,pitch-4,card,lines,2);
@@ -1601,8 +1615,7 @@ static void scout_draw_all(int64_t now) {
         snprintf(analog,sizeof(analog),"%s / %u MHz",ch.name,ch.mhz);
     }
     if (rf.kind && rf.mhz) {
-        const char *label = rf.kind == SCOUT_RF_O4 ? "Likely DJI O4" :
-                            rf.kind == SCOUT_RF_AVATAR ? "Likely Avatar" : "Digital signal";
+        const char *label = scout_rf_name(rf.kind);
         snprintf(digital,sizeof(digital),"%s / %u MHz",label,rf.mhz);
     }
     const bool elrs = scout.control.elrs_hops >= 2 && now - scout.control.elrs_at < 8000000;
@@ -2566,7 +2579,13 @@ static void scout_control_step(int64_t now) {
         scout_draw_control(updated);
 }
 
+static unsigned scout_wifi_mhz(unsigned ch) {
+    return !ch ? 0 : ch < 14 ? 2407 + ch * 5 : ch == 14 ? 2484 : 5000 + ch * 5;
+}
+
 static void scout_remote_id_step(int64_t now) {
+    static const uint8_t kinds[] = {SCOUT_LOG_RID_WIFI, SCOUT_LOG_RID_BLE, SCOUT_LOG_DRONE_NAME};
+    const unsigned names = scout_rid ? scout_rid->name_matches : 0;
     const unsigned matches = scout_rid ? scout_rid->matches : 0;
     const unsigned ble = scout_rid ? scout_rid->ble_matches : 0;
     scout_rid_poll(now);
@@ -2575,14 +2594,16 @@ static void scout_remote_id_step(int64_t now) {
         scout.rid_log_seen[1] = now;
     }
     if (scout_rid && scout_rid->matches - scout_rid->ble_matches != matches - ble) {
-        const unsigned ch = scout_rid->latest_wifi_channel;
-        const unsigned mhz = !ch ? 0 : ch < 14 ? 2407 + ch * 5 : ch == 14 ? 2484 : 5000 + ch * 5;
-        scout_log_record(SCOUT_LOG_RID_WIFI,mhz,scout_rid->latest_wifi_rssi,now);
+        scout_log_record(SCOUT_LOG_RID_WIFI,scout_wifi_mhz(scout_rid->latest_wifi_channel),scout_rid->latest_wifi_rssi,now);
         scout.rid_log_seen[0] = now;
     }
-    for (unsigned i = 0; i < 2; ++i) {
+    if (scout_rid && scout_rid->name_matches != names) {
+        scout_log_record(SCOUT_LOG_DRONE_NAME,scout_wifi_mhz(scout_rid->latest_name_channel),scout_rid->latest_name_rssi,now);
+        scout.rid_log_seen[2] = now;
+    }
+    for (unsigned i = 0; i < 3; ++i) {
         if (scout.rid_log_seen[i] && now - scout.rid_log_seen[i] >= SCOUT_RID_EXPIRY_US) {
-            scout_log_lost(SCOUT_LOG_RID_WIFI+i,0,now);
+            scout_log_lost(kinds[i],0,now);
             scout.rid_log_seen[i] = 0;
         }
     }
@@ -2749,9 +2770,9 @@ static void scout_all_step(int64_t now) {
             scout_start_auto(false);
             all->phase = SCOUT_ALL_ANALOG;
         } else {
-            const unsigned reports = scout_rid_recent(scout.last_draw);
+            const unsigned reports = scout_rid_recent(scout.last_draw), names = scout_rid_names(scout.last_draw);
             scout_remote_id_step(now);
-            if (scout_rid_recent(now) != reports) scout.dirty = true;
+            if (scout_rid_recent(now) != reports || scout_rid_names(now) != names) scout.dirty = true;
         }
         break;
     }
@@ -2847,7 +2868,7 @@ static void cyd_ui_step(void) {
         scout.video_live = false;
         cyd_reclaim_pins();
         if (scout.page == SCOUT_REMOTE_ID) {
-            scout.rid_log_seen[0] = scout.rid_log_seen[1] = 0;
+            memset(scout.rid_log_seen,0,sizeof(scout.rid_log_seen));
             scout_rid_start();
         }
         if (scout.page == SCOUT_MENU) scout_open_page(SCOUT_MENU);

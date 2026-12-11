@@ -6,6 +6,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 #include "../../main/families/c5_c6_c61/scout_remote_id.h"
 
 static void observe(unsigned slot, uint8_t transport, uint8_t channel, int64_t now) {
@@ -68,5 +69,25 @@ int main(void) {
     assert(scout_rid_live(13000000) == 1);
     assert(scout_rid_live(43000000) == 0); /* bounded even if listening stops */
     assert(scout_rid_recent(43000000) == 0);
-    puts("PASS: RID onset, refresh, per-channel/transport absence, partial windows, reacquisition and history isolation");
+    /* SignalScout drone-name matches (no Remote ID) count toward OSD presence and age the same way. */
+    scout_rid_state_t names = {0};
+    scout_rid = &names;
+    scout_rid_packet_t named = {.source = {1, 2, 3, 4, 5, 6}, .transport = 1, .channel = 6, .rssi = -60,
+                                .title = "Possible DJI"};
+    scout_rid_store(names.names, named, 100);
+    assert(scout_rid_names(200) == 1 && scout_rid_recent(200) == 0 && scout_rid_live(200) == 1);
+    listen(false, 6, 1000000, 1477000);
+    scout_rid_finish_window(1477000);
+    assert(scout_rid_live(1477000) == 0 && scout_rid_names(1477000) == 1);
+    scout_rid_store(names.names, named, 1500000);   /* same radio: one entry, live again */
+    assert(scout_rid_names(1500000) == 1 && scout_rid_live(1500000) == 1);
+    /* Bluetooth sends one message per packet: an earlier ID and position survive a later partial one. */
+    scout_rid_packet_t id = {.source = {9}, .transport = 3, .report = {.id = "1581F-TEST", .serial = true}};
+    scout_rid_packet_t where = {.source = {9}, .transport = 3,
+                                .report = {.lat = 1, .lon = 2, .fields = SCOUT_RID_POSITION | SCOUT_RID_LOCATION_MSG}};
+    scout_rid_store(names.aircraft, id, 2000000);
+    scout_rid_store(names.aircraft, where, 2100000);
+    assert(scout_rid_recent(2100000) == 1 && !strcmp(names.aircraft[0].packet.report.id, "1581F-TEST"));
+    assert(names.aircraft[0].packet.report.fields & SCOUT_RID_POSITION && scout_rid_live(2100000) == 2);
+    puts("PASS: RID onset, refresh, per-channel/transport absence, partial windows, reacquisition, history isolation, name matches and report merge");
 }
