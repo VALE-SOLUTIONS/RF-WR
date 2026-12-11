@@ -1,5 +1,7 @@
 # ESPsoup firmware (ESP-SDR fork for the ESP32-C5)
 
+> **RF-WR note:** RF-WR keeps only the ESP32-C5 quad build. The other targets, the streaming app, `platform/`, `firmware-targets.json` and the release tools this document names were removed from this repository (see [docs/rust-port.md](../docs/rust-port.md)); they remain in upstream ESPsoup / ESP-SDR. The text below is the upstream description, unchanged.
+
 This is **ESPsoup firmware**, a fork of [ESPARGOS ESP-SDR](https://github.com/ESPARGOS/esp-sdr)
 with receive-only extensions for the **ESP32-C5**. It is the firmware behind the
 ESPsoup SDR app, and it stays compatible with the upstream protocol and the

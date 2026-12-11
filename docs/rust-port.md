@@ -16,6 +16,10 @@ The detection runs on Espressif's closed PHY calls (`phy_force_rx_gain`, `phy_pb
 
 SignalScout-shared detection: where possible the shared C file is left untouched and RF-WR's caller switches to the Rust export (as for `scout_video_quality`), so the file stays byte-identical, keeps serving as the parity reference and future SignalScout syncs stay copies. Otherwise `tests/test_signalscout_parity.py` keeps the byte-identical check for files that are still C. When one of those moves to Rust, its SignalScout C becomes the frozen reference in `quad/parity/c/` (`build.rs` reads `SIGNALSCOUT_SRC` when set), so the Rust is checked against SignalScout itself. Later SignalScout changes then have to be ported by hand and land in the reference first.
 
+## Scope: the quad build only
+
+Chosen 2026-12-11: port what the XIAO and NiceMCU quad images run and delete the rest. The inherited FPV Scout / ESPsoup code for nine other chips (ESP32, C2, C3, C6, C61, H2, S2, S3, S31), the USB/Ethernet streaming app, the LCD UI and fonts, the S2 ROM console, ring capture and the release/packaging tools were removed, with their tests. The cut list came from the compiler: every file in `compile_commands.json` plus every header `ninja -t deps` reports for `build-quad` and `build-nicemcu` was kept. `main/CMakeLists.txt` now refuses any target but `esp32c5`. License, NOTICE and provenance files stay as they were; `#if CONFIG_IDF_TARGET_ESP32C6/C61` branches inside kept files go when each file is ported.
+
 ## Status
 
 | Area | Files (C) | State |
@@ -35,8 +39,6 @@ SignalScout-shared detection: where possible the shared C file is left untouched
 Hardware: nothing ported has been on a board yet. `quad_selftest()` still runs at boot and now asserts the Rust code; check for `RWR quad selftest OK` on USB after flashing.
 
 ## Known limits
-
-- `tests/scout/test_video.c` (not in CI) no longer links on its own: it lacks a `cyd_label_overlay_row` stub. Pre-existing; `quad/parity/c/video_reference.c` has the stubs it needs.
 
 - The host gates link `rust-scout` built for the host. On Windows with `SCOUT_TEST_CC=zig.exe`, Rust's default host target is MSVC; if linking fails there, use `rustup target add x86_64-pc-windows-gnu` and build `rust-scout` for it, or run the gates in WSL.
 - `RWR OWN` numbers past 4,294,967,295 saturate (newlib's behaviour, which is what the device ran); the host C test library wraps instead, so the parity test stays at 9 digits.

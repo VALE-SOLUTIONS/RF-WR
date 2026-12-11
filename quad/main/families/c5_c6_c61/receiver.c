@@ -190,9 +190,6 @@ static bool acquire_iq(unsigned n,unsigned divider,unsigned *capture_us) {
 
 #if CONFIG_IDF_TARGET_ESP32C5
 #include "c5_opt.h"        /* ESPsoup extensions (register-level engine, DSP, continuous capture) */
-#if defined(C5_GAP_PROBE)
-#include "c5_gap_probe.h"
-#endif
 #if CONFIG_ESPSOUP_CYD_UI
 #include "cyd_ui.h"        /* RockBase NM-CYD-C5 standalone screen + touch UI */
 #endif
@@ -323,9 +320,6 @@ static void handle_command(char *line) {
     /* ESPsoup extensions first: the three-argument SPEC lives there, the
      * six/seven-argument SPEC below is the shared spectrum protocol. */
     if(opt_command(line))return;
-#if defined(C5_GAP_PROBE)
-    if(gap_probe_command(line))return;
-#endif
 #endif
     if (spectrum_command(line, frequency_mhz, spectrum_acquire)) return;
     if(!strcmp(line,"RELEASE")){reply("OK\n");return;}

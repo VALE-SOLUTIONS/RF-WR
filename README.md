@@ -166,7 +166,7 @@ Each ported module is checked against the C it replaced, on the same seeded inpu
 ```sh
 cargo test --release --manifest-path quad/parity/Cargo.toml        # C reference vs Rust port
 cargo test --manifest-path quad/rust-scout/Cargo.toml              # Rust unit tests
-cd quad && python3 -m unittest tests.test_signalscout_parity       # needs cargo + cc; links the Rust core
+cd quad && python3 -m unittest $(ls tests/test_*.py | sed 's#/#.#;s#\.py$##')   # needs cargo + cc; links the Rust core
 ```
 
 ### Developing the browser HUD
