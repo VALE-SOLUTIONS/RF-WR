@@ -132,6 +132,7 @@ impl Line {
     }
     /// An empty custom message shows the literal "CUSTOM_MSGn", so blank with a space.
     fn done(&mut self) -> [u8; 17] { if self.len == 0 { self.push(b" "); } self.buf }
+    #[allow(dead_code)] // the tests and quad/parity read lines back
     pub fn text(buf: &[u8; 17]) -> &[u8] { &buf[..buf.iter().position(|&c| c == 0).unwrap_or(17)] }
 }
 fn line(s: &[u8]) -> [u8; 17] { Line::new().push(s).done() }
