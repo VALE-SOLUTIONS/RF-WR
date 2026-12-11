@@ -40,3 +40,19 @@ void ref_quad_view(quad_step_t *st, quad_zero_t *z, quad_own_t own, const quad_s
     quad_view_from(st, z, own, seen, now, out);
 }
 unsigned ref_sizeof_seen(void) { return sizeof(quad_seen_t); }
+
+#include "scan_reference.h"
+uint32_t ref_scan_probe_profiles(unsigned mhz, uint32_t width) { return scan_probe_profiles(mhz, width); }
+uint8_t ref_scan_probe_kind(uint32_t match) { return scan_probe_kind(match); }
+void ref_scan_probe_take(scout_rf_hit_t *best, unsigned mhz, uint32_t width, uint32_t contrast, uint8_t kind, bool replace) {
+    scan_probe_take(best, mhz, (scout_rf_shape_t){0, width, contrast}, kind, replace);
+}
+void ref_scan_shortlist_insert(scout_candidate_t c[4], unsigned *count, unsigned channel, int32_t strength, int polarity) {
+    scan_shortlist_insert(c, count, channel, strength, polarity);
+}
+int ref_scan_recheck_winner(const scout_candidate_t *c, unsigned count) { return scan_recheck_winner(c, count); }
+int ref_scan_compare_winner(const scout_candidate_t *c, unsigned count, const unsigned *mhz, const bool *masked,
+                            bool quad, bool zero_on, unsigned *quality) {
+    return scan_compare_winner(c, count, mhz, masked, quad, zero_on, quality);
+}
+unsigned ref_sizeof_candidate(void) { return sizeof(scout_candidate_t); }

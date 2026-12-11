@@ -30,7 +30,8 @@ Chosen 2026-12-11: port what the XIAO and NiceMCU quad images run and delete the
 | Analog line quality (`scout_video_quality`) | `scout_video.h` | **Rust** (`video.rs`), called from `cyd_ui.h`; `scout_video.h` stays byte-identical to SignalScout and is the reference |
 | Analog sync detector (`fpv_detect`) | `fpv_detect.h` | Rust before the port (`lib.rs`); C fallback kept for SignalScout parity |
 | Analog LCD preview | rest of `scout_video.h` | C, unused headless; not worth porting while the quad has no screen |
-| Scan loop, probe, shortlist, console | `cyd_ui.h` (3,000 lines) | C |
+| Scan decisions: digital probe profiles, family and best-hit rule; analog shortlist order; recheck winner; comparison winner (quality, learned self-emission, cleaner neighbour) | `scout_rf_probe`, `scout_shortlist`, `scout_recheck_winner`, `scout_finish_comparison` in `cyd_ui.h` | **Rust** (`scan.rs`); C keeps the radio work (retune, spectrum, captures) and the zeroing lookups it feeds in |
+| Rest of the scan loop, console | `cyd_ui.h` | C |
 | Remote ID bookkeeping: merge, signal trend, 30 s expiry, sighting store, OSD presence windows, name-match filing | `scout_remote_id.h` | **Rust** (`rid.rs`); decoding was already Rust (`remote_id.rs`); Wi-Fi/BLE radio control and channel schedule stay C |
 | Demod and spectrum DSP | `demod_dsp.h`, `c5_*.h`, `cspec_dsp.h`, `spectrum*.c` | C |
 | Capture and PHY | `parlio_cap.h`, `c5_engine.h`, `dc_cal.h`, `receiver.c` | C (last: needs hardware to verify) |

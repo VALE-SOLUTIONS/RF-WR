@@ -8,6 +8,7 @@ mod remote_id;
 mod quad;
 mod rfwr;
 mod rid;
+mod scan;
 mod video;
 #[allow(dead_code)] // no C caller yet: ported ahead of the switch, checked by quad/parity
 mod track;

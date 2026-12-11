@@ -973,25 +973,22 @@ static void scout_rf_probe(unsigned centre) {
     const int confirmed = (int)shifted * 1000 + check.offset_khz;
     if (!check.width_khz || abs(estimate - confirmed) > 2500) return;
 
-    uint32_t profiles = 0;
-    if (mhz >= 5725 && mhz <= 5850 && shape.width_khz >= 6250) profiles |= SCOUT_TIMING_O4 | SCOUT_TIMING_DJI_15;
-    if (mhz >= 5650 && mhz <= 5925 && shape.width_khz >= 14000 && shape.width_khz <= 24000)
-        profiles |= SCOUT_TIMING_AVATAR;
+    /* Decisions in Rust (rust-scout/src/scan.rs); declared here so host tests that slice this function see them. */
+    extern uint32_t rust_scan_probe_profiles(unsigned mhz, uint32_t width_khz);
+    extern uint8_t rust_scan_probe_kind(uint32_t match);
+    extern void rust_scan_probe_take(scout_rf_hit_t *best, unsigned mhz, uint32_t width_khz, uint32_t contrast,
+                                     uint8_t kind, bool replace);
+    const uint32_t profiles = rust_scan_probe_profiles(mhz, shape.width_khz);
 
     uint8_t kind = SCOUT_RF_UNKNOWN;
-    if (profiles && !fast_capture(FPV_SAMPLES, 1, &elapsed)) {
-        const uint32_t match = scout_rf_timing(DUMP_BUF, FPV_SAMPLES, profiles, NULL);
-        if (match == SCOUT_TIMING_O4) kind = SCOUT_RF_O4;
-        if (match == SCOUT_TIMING_AVATAR) kind = SCOUT_RF_AVATAR;
-        if (match == SCOUT_TIMING_DJI_15) kind = SCOUT_RF_DJI;
-    }
+    if (profiles && !fast_capture(FPV_SAMPLES, 1, &elapsed))
+        kind = rust_scan_probe_kind(scout_rf_timing(DUMP_BUF, FPV_SAMPLES, profiles, NULL));
     /* An analog FPV transmitter is wide enough to pass for a digital one: drop a hit on top of a known
      * analog channel, and an unconfirmed one (no known timing) that carries analog sync. */
     if (scout.all.analog_at && esp_timer_get_time() - scout.all.analog_at < SCOUT_ALL_ANALOG_AGE_US &&
         abs((int)scout_channels[scout.all.analog_channel].mhz - (int)mhz) <= 25) return;
     if (kind == SCOUT_RF_UNKNOWN && scout_cal_analog_sync(mhz)) return;
     const bool menu = scout.page == SCOUT_MENU;
-    const scout_rf_hit_t hit = {mhz, shape.width_khz, shape.contrast, kind};
     scout_rf_hit_t *best = menu ? &scout.all.digital.best : &scout.digital.best;
     bool replace = false;
 #if CONFIG_SCOUT_QUAD
@@ -1003,8 +1000,7 @@ static void scout_rf_probe(unsigned centre) {
         replace = best->kind && quad_zero_masks(&quad_zero, best->mhz, (int32_t)best->contrast);
     }
 #endif
-    const bool named = kind > SCOUT_RF_UNKNOWN, best_named = best->kind > SCOUT_RF_UNKNOWN;
-    if (replace || (named && !best_named) || (named == best_named && shape.contrast > best->contrast)) *best = hit;
+    rust_scan_probe_take(best, mhz, shape.width_khz, shape.contrast, kind, replace);
 }
 #endif
 static void scout_spectrum_step(int64_t now) {
@@ -2193,17 +2189,10 @@ static void scout_shortlist(fpv_evidence_t evidence) {
         return;
     }
 #endif
-    unsigned index = 0;
-    while (index < scout.candidate_count && strength <= scout.candidates[index].strength)
-        index++;
-    if (index == SCOUT_CONTENDERS) return;
-    if (scout.candidate_count < SCOUT_CONTENDERS) scout.candidate_count++;
-    for (unsigned i = scout.candidate_count - 1; i > index; i--)
-        scout.candidates[i] = scout.candidates[i - 1];
-    scout.candidates[index] = (scout_candidate_t){
-        .channel = scout.channel, .strength = strength,
-        .sync = {.mode=FPV_VERIFY, .polarity=evidence.polarity, .deadline=INT64_MAX},
-    };
+    /* Strongest first, CONTENDERS kept: rust-scout/src/scan.rs. */
+    extern void rust_scan_shortlist_insert(scout_candidate_t c[SCOUT_CONTENDERS + 1], unsigned *count,
+                                           unsigned channel, int32_t strength, int polarity);
+    rust_scan_shortlist_insert(scout.candidates, &scout.candidate_count, scout.channel, strength, evidence.polarity);
 }
 
 static void scout_complete_recheck(int winner, int64_t now) {
@@ -2227,43 +2216,10 @@ static void scout_complete_recheck(int winner, int64_t now) {
     scout.recheck_after = now + SCOUT_RECHECK_COOLDOWN_US;
 }
 
-static unsigned scout_check_coverage(const scout_candidate_t *candidate) {
-    return 100 * candidate->valid_h / candidate->observations;
-}
-
-static unsigned scout_check_picture(const scout_candidate_t *candidate) {
-    return candidate->video_checks ? 256 * candidate->clean_lines / candidate->video_checks : 0;
-}
-
+/* The last candidate is the current lock; another wins only if clearly steadier or cleaner (rust-scout/src/scan.rs). */
+extern int rust_scan_recheck_winner(const scout_candidate_t *candidates, unsigned count);
 static int scout_recheck_winner(void) {
-    const unsigned count = scout.candidate_count - 1;
-    const scout_candidate_t *current = &scout.candidates[count];
-    if (current->observations < SCOUT_RECHECK_MIN_CHECKS) return -1;
-    const unsigned current_coverage = scout_check_coverage(current);
-    const unsigned current_picture = scout_check_picture(current);
-    int best = -1;
-    unsigned best_coverage = 0, best_picture = 0;
-    for (unsigned i = 0; i < count; ++i) {
-        const scout_candidate_t *candidate = &scout.candidates[i];
-        if (candidate->sync.mode != FPV_HIT || candidate->observations < SCOUT_RECHECK_MIN_CHECKS)
-            continue;
-        const unsigned coverage = scout_check_coverage(candidate);
-        const unsigned picture = scout_check_picture(candidate);
-        const bool comparable_picture = current->video_checks >= SCOUT_COMPARE_VIDEO_MIN &&
-                                        candidate->video_checks >= SCOUT_COMPARE_VIDEO_MIN;
-        const bool steadier = coverage >= current_coverage + SCOUT_RECHECK_GAIN &&
-                              (!comparable_picture || picture + 128 >= current_picture);
-        const bool cleaner = comparable_picture && coverage + 5 >= current_coverage &&
-                             picture >= current_picture + 256;
-        if ((steadier || cleaner) && (best < 0 || coverage > best_coverage ||
-            (coverage == best_coverage && picture > best_picture))) {
-            best = (int)i;
-            best_coverage = coverage;
-            best_picture = picture;
-        }
-    }
-    /* The shortlist's RSSI order resolves equivalent improvements. */
-    return best;
+    return rust_scan_recheck_winner(scout.candidates, scout.candidate_count);
 }
 
 #if CONFIG_SCOUT_QUAD
@@ -2330,52 +2286,21 @@ static void scout_finish_comparison(int64_t now) {
         }
     }
 #endif
-    int best = -1;
-    unsigned best_quality = 0;
-    /* Candidates are already ordered by RF strength. Use it to break ties. */
-    for (unsigned i = 0; i < scout.candidate_count; i++) {
-        const scout_candidate_t *c = &scout.candidates[i];
-        if (c->sync.mode != FPV_HIT || !c->observations) continue;
-        const unsigned quality = 256 * c->h_pairs / c->observations;
+    /* Winner: best sync quality, ties to RF strength (list order); a learned self-emission never displaces an
+     * external contact; a near neighbour with a clearly cleaner picture takes over. rust-scout/src/scan.rs. */
+    extern int rust_scan_compare_winner(const scout_candidate_t *c, const unsigned *mhz, const bool *learned,
+                                        unsigned count, bool quad, unsigned *quality);
+    unsigned mhz_of[SCOUT_CONTENDERS + 1];
+    bool learned[SCOUT_CONTENDERS + 1] = {false};   /* stays all false without CONFIG_SCOUT_QUAD */
+    for (unsigned i = 0; i < scout.candidate_count; ++i) {
+        mhz_of[i] = scout_channels[scout.candidates[i].channel].mhz;
 #if CONFIG_SCOUT_QUAD
-        const bool learned = now >= quad_zero.until &&
-            quad_zero_masks(&quad_zero, scout_channels[c->channel].mhz, INT32_MIN);
-        const bool best_learned = best >= 0 && now >= quad_zero.until &&
-            quad_zero_masks(&quad_zero, scout_channels[scout.candidates[best].channel].mhz, INT32_MIN);
-        /* A known self-emission must not displace a confirmed external contact. */
-        const bool prefer = best < 0 || (learned != best_learned ? !learned : quality > best_quality);
-#else
-        const bool prefer = best < 0 || quality > best_quality;
+        learned[i] = now >= quad_zero.until && quad_zero_masks(&quad_zero, mhz_of[i], INT32_MIN);
 #endif
-        if (prefer) {
-            best = (int)i;
-            best_quality = quality;
-        }
     }
-    if (best >= 0 && scout.candidates[best].video_checks >= SCOUT_COMPARE_VIDEO_MIN) {
-        const int reference = best;
-        const int mhz = scout_channels[scout.candidates[reference].channel].mhz;
-        unsigned clean = 256 * scout.candidates[reference].clean_lines / scout.candidates[reference].video_checks;
-        const unsigned minimum = clean + 256;
-        /* Overlapping frequencies can decode the same sync while clipping the picture. */
-        for (unsigned i = 0; i < scout.candidate_count; ++i) {
-            const scout_candidate_t *c = &scout.candidates[i];
-            if ((int)i == reference || c->sync.mode != FPV_HIT || !c->observations ||
-                c->video_checks < SCOUT_COMPARE_VIDEO_MIN ||
-                abs((int)scout_channels[c->channel].mhz - mhz) > SCOUT_NEARBY_MHZ) continue;
-#if CONFIG_SCOUT_QUAD
-            if (now >= quad_zero.until &&
-                !quad_zero_masks(&quad_zero, scout_channels[scout.candidates[best].channel].mhz, INT32_MIN) &&
-                quad_zero_masks(&quad_zero, scout_channels[c->channel].mhz, INT32_MIN)) continue;
-#endif
-            const unsigned score = 256 * c->clean_lines / c->video_checks;
-            if (score >= minimum && score > clean) {
-                best = (int)i;
-                clean = score;
-                best_quality = 256 * c->h_pairs / c->observations;
-            }
-        }
-    }
+    unsigned best_quality;
+    const int best = rust_scan_compare_winner(scout.candidates, mhz_of, learned, scout.candidate_count, true,
+                                              &best_quality);
     scout.last_compared = scout.candidate_count;
     scout.compare_us = now - scout.compare_start;
     scout.lock_us = best >= 0 ? now - scout.sweep_start : 0;

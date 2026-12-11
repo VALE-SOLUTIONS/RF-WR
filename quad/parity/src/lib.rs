@@ -9,6 +9,8 @@ pub mod quad;
 pub mod video;
 #[path = "../../rust-scout/src/rid.rs"]
 pub mod rid;
+#[path = "../../rust-scout/src/scan.rs"]
+pub mod scan;
 
 pub mod reference {
     use crate::{quad::{Blink, Own, View, Zero}, track::Track};
@@ -46,6 +48,14 @@ pub mod reference {
         pub fn ref_sizeof_zero() -> u32;
         pub fn ref_sizeof_view() -> u32;
         pub fn ref_rf_finish_sweep(track: *mut Track) -> bool;
+        pub fn ref_scan_probe_profiles(mhz: u32, width: u32) -> u32;
+        pub fn ref_scan_probe_kind(matched: u32) -> u8;
+        pub fn ref_scan_probe_take(best: *mut crate::track::Hit, mhz: u32, width: u32, contrast: u32, kind: u8, replace: bool);
+        pub fn ref_scan_shortlist_insert(c: *mut [crate::scan::Candidate; 4], count: *mut u32, channel: u32, strength: i32, polarity: i32);
+        pub fn ref_scan_recheck_winner(c: *const crate::scan::Candidate, count: u32) -> i32;
+        pub fn ref_scan_compare_winner(c: *const crate::scan::Candidate, count: u32, mhz: *const u32, masked: *const bool,
+                                       quad: bool, zero_on: bool, quality: *mut u32) -> i32;
+        pub fn ref_sizeof_candidate() -> u32;
         pub fn ref_rf_near(a: u32, b: u32) -> bool;
     }
 }
