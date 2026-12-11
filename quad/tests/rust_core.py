@@ -13,7 +13,9 @@ def link_args():
     crate = ROOT / "rust-scout"
     subprocess.run(["cargo", "build", "--release", "--locked", "--manifest-path", str(crate / "Cargo.toml")],
                    check=True, capture_output=True)
-    lib = next((crate / "target" / "release").glob("*fpv_scout_core.*"))
+    # The staticlib only: the crate also emits an .rlib (for the firmware app), which C cannot link.
+    out = crate / "target" / "release"
+    lib = next(p for p in (out / "libfpv_scout_core.a", out / "fpv_scout_core.lib") if p.exists())
     # The prebuilt compiler_builtins references it; panic = "abort" never calls it.
     eh = Path(tempfile.mkdtemp()) / "eh.c"
     eh.write_text("void rust_eh_personality(void) {}\n", encoding="utf-8")
