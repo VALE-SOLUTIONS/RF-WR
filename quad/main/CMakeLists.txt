@@ -114,7 +114,7 @@ if(SCOUT_RUST_CORE)
             --target riscv32imac-unknown-none-elf --features device-bench --release --locked --offline
         DEPENDS "${rust_dir}/Cargo.toml" "${rust_dir}/Cargo.lock" "${rust_dir}/src/lib.rs"
                 "${rust_dir}/src/composite.rs" "${rust_dir}/src/bench.rs" "${rust_dir}/src/digital.rs"
-                "${rust_dir}/src/remote_id.rs" "${rust_dir}/src/rfwr.rs"
+                "${rust_dir}/src/remote_id.rs" "${rust_dir}/src/rfwr.rs" "${rust_dir}/src/track.rs"
         VERBATIM)
     add_custom_target(scout_rust_build DEPENDS "${rust_lib}")
     add_dependencies(${COMPONENT_LIB} scout_rust_build)
