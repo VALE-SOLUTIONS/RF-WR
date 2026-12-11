@@ -73,6 +73,10 @@ int main(int argc, char **argv) {
     assert(quality.power > 0 && quality.coherence >= 68 && quality.coherence <= 100);
     make_symbols(3657,4114);
     assert(scout_rf_timing(samples,16380,3,NULL) == SCOUT_TIMING_AVATAR);
+    /* Every profile together, as on 5.8 GHz: each waveform matches only its own. */
+    assert(scout_rf_timing(samples,16380,7,NULL) == SCOUT_TIMING_AVATAR);
+    make_symbols(1333,1427);
+    assert(scout_rf_timing(samples,16380,7,NULL) == SCOUT_TIMING_O4);
     make_symbols(2667,2854);
     assert(scout_rf_timing(samples,16380,7,NULL) == SCOUT_TIMING_DJI_15);
     assert(scout_rf_timing(samples,4000,3,NULL) == 0);

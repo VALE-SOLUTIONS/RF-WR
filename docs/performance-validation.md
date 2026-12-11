@@ -5,6 +5,7 @@ Installed locally on the NiceMCU ESP32-C5HF4 Mini (4 MB flash, no PSRAM), feedin
 ## Changes
 
 - Preserve SignalScout's scan order, dwell times, confirmation thresholds and own-link rules.
+- 2026-12-11: digital and Remote ID detection updated to SignalScout 1.25.0 (see AGENTS.md); scan order, dwell times and zeroing unchanged.
 - Omit main-menu LCD rendering in the headless build; preserve `last_draw`/`dirty` bookkeeping.
 - Hold a new/changed contact set visibly on for one second before normal blinking.
 - Keep active RID presence separate from the existing 30-second sighting history. Clear only after a completed appropriate transport/channel listening window without a fresh report.

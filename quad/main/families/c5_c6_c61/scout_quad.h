@@ -152,7 +152,8 @@ static void quad_lines(const quad_view_t *v, bool blink_off, char out[4][17]) {
         else quad_line(rows[k++], "%u", mhz);
     }
     if (v->digital_kind && !k) {
-        quad_line(rows[k++], "DV %s", v->digital_kind == SCOUT_RF_O4 ? "O4" : v->digital_kind == SCOUT_RF_AVATAR ? "WS" : "?");
+        quad_line(rows[k++], "DV %s", v->digital_kind == SCOUT_RF_O4 ? "O4" : v->digital_kind == SCOUT_RF_AVATAR ? "WS" :
+                                      v->digital_kind == SCOUT_RF_DJI ? "DJI" : "?");
         db = quad_db(v->digital_contrast > INT32_MAX ? INT32_MAX : (int32_t)v->digital_contrast);
         if (db) quad_line(rows[k++], "%u%c%u", v->digital_mhz, QUAD_SYM_RSSI, db);
         else quad_line(rows[k++], "%u", v->digital_mhz);
@@ -276,6 +277,8 @@ static void quad_selftest(void) {
     assert(!strcmp(l[1], "AV F1") && !strcmp(l[2], "5740") && !strcmp(l[3], "DETECTED"));
     quad_lines(&(quad_view_t){.own = analog, .digital_kind = SCOUT_RF_O4, .digital_mhz = 5795, .digital_contrast = 1400}, false, l);
     assert(!strcmp(l[1], "DV O4") && !strcmp(l[2], "5795\x01" "14"));
+    quad_lines(&(quad_view_t){.own = analog, .digital_kind = SCOUT_RF_DJI, .digital_mhz = 5790, .digital_contrast = 1400}, false, l);
+    assert(!strcmp(l[1], "DV DJI") && !strcmp(l[2], "5790\x01" "14"));   /* SignalScout's DJI-like link */
     quad_lines(&(quad_view_t){.own = analog, .rid = 12, .elrs = true, .dji = true}, false, l);
     assert(!strcmp(l[1], "RC 2") && !strcmp(l[2], "RID 9") && !strcmp(l[3], "DETECTED"));
     for (unsigned i = 0; i < 3; i++) assert(strlen(l[i]) <= QUAD_COLS);

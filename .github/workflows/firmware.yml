@@ -11,6 +11,18 @@ jobs:
       - uses: actions/checkout@v4
       - run: cargo test --manifest-path quad/rust-scout/Cargo.toml --locked
       - run: cargo test --manifest-path tools/rfwr-pack/Cargo.toml --locked
+      - name: Host detection tests (SignalScout parity)
+        working-directory: quad
+        run: |
+          cargo build --manifest-path rust-scout/Cargo.toml --release --locked
+          # host-only: the prebuilt compiler_builtins references it; panic = "abort" never calls it
+          echo 'void rust_eh_personality(void) {}' > /tmp/eh.c
+          for t in digital remote_id; do
+            cc -std=c11 -O2 -DSCOUT_RUST_CORE -Itests/scout/stubs -o /tmp/test_$t tests/scout/test_$t.c /tmp/eh.c rust-scout/target/release/libfpv_scout_core.a -lm
+            /tmp/test_$t
+          done
+          cc -std=c11 -O2 -Itests/scout/stubs -o /tmp/test_rid_presence tests/scout/test_rid_presence.c && /tmp/test_rid_presence
+          python3 -m unittest tests.test_signalscout_parity tests.test_quad_performance tests.test_quad_analog_shortlist tests.test_quad_analog_priority tests.test_quad_analog_verification tests.test_quad_analog_gain
 
   build:   # one image per board, then one offline flasher page holding both
     needs: tests

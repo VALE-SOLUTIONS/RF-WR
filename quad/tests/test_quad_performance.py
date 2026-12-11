@@ -34,6 +34,7 @@ class QuadPerformance(unittest.TestCase):
 #include <string.h>
 #define SCOUT_RF_O4 1
 #define SCOUT_RF_AVATAR 2
+#define SCOUT_RF_DJI 4
 static unsigned quad_distance(unsigned a,unsigned b){return (unsigned)abs((int)a-(int)b);}
 """ + own + view + "\n" + lines + helpers + r"""
 int main(void) {
