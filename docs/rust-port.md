@@ -14,7 +14,7 @@ The detection runs on Espressif's closed PHY calls (`phy_force_rx_gain`, `phy_pb
 4. Replace the C body with a call to the Rust export (`rust_*`), keeping the C function names so callers do not change.
 5. Build both boards (XIAO, NiceMCU), run every host gate, commit.
 
-SignalScout-shared detection: `tests/test_signalscout_parity.py` keeps the byte-identical check for files that are still C. When one of those moves to Rust, its SignalScout C becomes the frozen reference in `quad/parity/c/` (`build.rs` reads `SIGNALSCOUT_SRC` when set), so the Rust is checked against SignalScout itself. Later SignalScout changes then have to be ported by hand and land in the reference first.
+SignalScout-shared detection: where possible the shared C file is left untouched and RF-WR's caller switches to the Rust export (as for `scout_video_quality`), so the file stays byte-identical, keeps serving as the parity reference and future SignalScout syncs stay copies. Otherwise `tests/test_signalscout_parity.py` keeps the byte-identical check for files that are still C. When one of those moves to Rust, its SignalScout C becomes the frozen reference in `quad/parity/c/` (`build.rs` reads `SIGNALSCOUT_SRC` when set), so the Rust is checked against SignalScout itself. Later SignalScout changes then have to be ported by hand and land in the reference first.
 
 ## Status
 
@@ -23,7 +23,9 @@ SignalScout-shared detection: `tests/test_signalscout_parity.py` keeps the byte-
 | Digital confirmation (`scout_rf_finish_sweep`) | `scout_digital.h` | Rust in `track.rs`, parity-tested; C caller not switched yet (file is SignalScout-shared) |
 | RF-WR quad layer: own link, skips, zeroing, OSD lines, blink, MSP framing and VTX parser, `RWR OWN` parser | `scout_quad.h` | **Rust** (`quad.rs`), C keeps UART, NVS and console I/O |
 | Already Rust before the port | `digital.rs`, `composite.rs`, `remote_id.rs`, `rfwr.rs` | Rust |
-| Analog video detection | `scout_video.h`, `fpv_detect.h`, `fpv_scan.h` | C |
+| Analog line quality (`scout_video_quality`) | `scout_video.h` | **Rust** (`video.rs`), called from `cyd_ui.h`; `scout_video.h` stays byte-identical to SignalScout and is the reference |
+| Analog sync detector (`fpv_detect`) | `fpv_detect.h` | Rust before the port (`lib.rs`); C fallback kept for SignalScout parity |
+| Analog LCD preview | rest of `scout_video.h` | C, unused headless; not worth porting while the quad has no screen |
 | Scan loop, probe, shortlist, console | `cyd_ui.h` (3,000 lines) | C |
 | Remote ID presence | `scout_remote_id.h` | C |
 | Demod and spectrum DSP | `demod_dsp.h`, `c5_*.h`, `cspec_dsp.h`, `spectrum*.c` | C |
@@ -33,6 +35,8 @@ SignalScout-shared detection: `tests/test_signalscout_parity.py` keeps the byte-
 Hardware: nothing ported has been on a board yet. `quad_selftest()` still runs at boot and now asserts the Rust code; check for `RWR quad selftest OK` on USB after flashing.
 
 ## Known limits
+
+- `tests/scout/test_video.c` (not in CI) no longer links on its own: it lacks a `cyd_label_overlay_row` stub. Pre-existing; `quad/parity/c/video_reference.c` has the stubs it needs.
 
 - The host gates link `rust-scout` built for the host. On Windows with `SCOUT_TEST_CC=zig.exe`, Rust's default host target is MSVC; if linking fails there, use `rustup target add x86_64-pc-windows-gnu` and build `rust-scout` for it, or run the gates in WSL.
 - `RWR OWN` numbers past 4,294,967,295 saturate (newlib's behaviour, which is what the device ran); the host C test library wraps instead, so the parity test stays at 9 digits.

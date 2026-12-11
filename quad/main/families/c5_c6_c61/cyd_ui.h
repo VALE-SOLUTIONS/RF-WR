@@ -2394,6 +2394,11 @@ static void scout_finish_comparison(int64_t now) {
     scout_scan_refresh(now);
 }
 
+/* scout_video_quality() in Rust (rust-scout/src/video.rs); scout_video.h stays byte-identical to SignalScout
+ * and is the parity reference. Same scratch buffers, so the LCD preview sees what the C would have left. */
+extern unsigned rust_video_quality(const uint32_t *samples, int polarity, int32_t *u2, int32_t *lv, sv_pulse_t *p, unsigned *np);
+_Static_assert(sizeof(sv_pulse_t) == 8, "sv_pulse_t is shared with rust-scout");
+
 static void scout_compare_step(int64_t now) {
     if (scout.tuned && now >= scout.compare_until) {
         scout.tuned = false;
@@ -2428,7 +2433,7 @@ static void scout_compare_step(int64_t now) {
         scout.compare_next_video = now + SCOUT_COMPARE_VIDEO_US;
         candidate->video_checks++;
         if (evidence.polarity == candidate->sync.polarity && evidence.h_pairs >= 4)
-            candidate->clean_lines += scout_video_quality(evidence.polarity);
+            candidate->clean_lines += rust_video_quality(DUMP_BUF, evidence.polarity, sv_s_u2, sv_s_lv, sv_s_p, &sv_s_np);
     }
 }
 

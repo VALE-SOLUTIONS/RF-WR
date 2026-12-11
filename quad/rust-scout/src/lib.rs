@@ -7,6 +7,7 @@ mod digital;
 mod remote_id;
 mod quad;
 mod rfwr;
+mod video;
 #[allow(dead_code)] // no C caller yet: ported ahead of the switch, checked by quad/parity
 mod track;
 #[cfg(feature = "device-bench")]

@@ -5,6 +5,8 @@
 pub mod track;
 #[path = "../../rust-scout/src/quad.rs"]
 pub mod quad;
+#[path = "../../rust-scout/src/video.rs"]
+pub mod video;
 
 pub mod reference {
     use crate::{quad::{Blink, Own, View, Zero}, track::Track};
@@ -24,12 +26,18 @@ pub mod reference {
         pub fn ref_quad_msp_bytes(frame: *mut [u8; 64], have: *mut u32, bytes: *const u8, n: i32, fc: *mut Own) -> bool;
         pub fn ref_quad_parse_own(args: *const u8, own: *mut Own) -> bool;
         pub fn ref_quad_text_frame(slot: u32, text: *const u8, out: *mut [u8; 41]) -> usize;
+        pub fn ref_video_quality(samples: *const u32, polarity: i32, u2: *mut i32, lv: *mut i32,
+                                 p: *mut crate::video::Pulse, np: *mut u32) -> u32;
+        pub fn ref_active_video_quality(u2: *const i32, polarity: i32, edge: i32, porch: i32, depth: i32, pal: bool) -> u32;
         pub fn ref_sizeof_zero() -> u32;
         pub fn ref_sizeof_view() -> u32;
         pub fn ref_rf_finish_sweep(track: *mut Track) -> bool;
         pub fn ref_rf_near(a: u32, b: u32) -> bool;
     }
 }
+
+/// scout_video.h keeps its state in C globals; test threads take this before calling it.
+pub static C_VIDEO: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// xorshift64*: deterministic inputs, so a failure always reproduces from its seed.
 pub struct Rng(pub u64);
