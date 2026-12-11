@@ -157,6 +157,18 @@ Open [`tools/analog-osd-simulator.html`](tools/analog-osd-simulator.html) (also 
 | [`firmware/`](firmware/) | A small passive Wi-Fi and Remote ID bench scanner for the XIAO ESP32-C5 (`idf.py -C firmware set-target esp32c5 build flash`) |
 | [`tools/bf-msp/`](tools/bf-msp/) | Betaflight MSP helper scripts (OSD placement, UART passthrough) |
 
+### Rust port (in progress)
+
+The firmware is moving to Rust one module at a time, on the same ESP-IDF stack, so every step stays flashable. Espressif's Wi-Fi, BLE and PHY code is closed and stays as their binaries; everything RF-WR owns becomes Rust. Status, order and rules: [`docs/rust-port.md`](docs/rust-port.md).
+
+Each ported module is checked against the C it replaced, on the same seeded inputs:
+
+```sh
+cargo test --release --manifest-path quad/parity/Cargo.toml        # C reference vs Rust port
+cargo test --manifest-path quad/rust-scout/Cargo.toml              # Rust unit tests
+cd quad && python3 -m unittest tests.test_signalscout_parity       # needs cargo + cc; links the Rust core
+```
+
 ### Developing the browser HUD
 
 Python 3 and Node.js 18+ are enough; no third-party packages are needed.

@@ -25,13 +25,8 @@ extern bool rust_rfwr_rid_due(unsigned pass, unsigned every);
 #define QUAD_REFRESH_US 2000000LL /* unchanged lines are re-sent: the FC forgets them on reboot */
 #define QUAD_VTX_POLL_US 2000000LL
 #define QUAD_VTX_STALE_US 10000000LL
-#define QUAD_ANALOG_GUARD_MHZ 10  /* nearest preset channels sit 5-6 MHz apart */
-/* Bench, 2026-11-27: an own analog VTX a few cm from the C5 still showed video sync with
- * the C5 tuned 13 and 27 MHz away (gone with the VTX off), so its default skip is wider. */
-#define QUAD_OWN_ANALOG_SKIP_MHZ 30
-#define QUAD_ANALOG_WIDTH 20
-#define QUAD_DIGITAL_WIDTH 40     /* DJI O4 / Walksnail / HDZero widest common mode */
-#define QUAD_VTXDEV_MSP 5         /* Betaflight vtxDevType_e: MSP VTX = HDZero, Walksnail */
+/* Own-link widths and skips (analog: 20 MHz, skip +-30, because an own VTX a few cm away leaked sync 13 and
+ * 27 MHz off on the bench; digital: 40 MHz, +-10) are in rust-scout/src/quad.rs. */
 
 /* The quad's own video link; mhz 0 = unknown. skip = analog-sweep skip, +- MHz. */
 typedef struct { uint16_t mhz; uint8_t width; bool digital; uint8_t skip; } quad_own_t;
@@ -52,136 +47,45 @@ typedef struct {
     unsigned zero_left;                             /* seconds left while zeroing */
 } quad_view_t;
 
+/* Logic below lives in rust-scout/src/quad.rs; quad/parity checks it against the C it replaced. */
+extern quad_own_t rust_quad_own_link(unsigned mhz, bool digital, unsigned width, unsigned skip);
+extern bool rust_quad_overlaps(quad_own_t own, unsigned mhz, unsigned width_mhz);
+extern bool rust_quad_skip_analog_link(quad_own_t own, unsigned mhz);
+extern bool rust_quad_skip_digital_link(quad_own_t own, unsigned mhz);
+_Static_assert(sizeof(quad_own_t) == 6, "quad_own_t is shared with rust-scout");
+
 static unsigned quad_distance(unsigned a, unsigned b) { return (unsigned)abs((int)a - (int)b); }
-
 /* Occupied bands touch; overlap does not prove interference. */
-static bool quad_overlaps(quad_own_t own, unsigned mhz, unsigned width_mhz) {
-    return own.mhz && mhz && quad_distance(own.mhz, mhz) * 2 < own.width + width_mhz;
-}
-
-static unsigned quad_max(unsigned a, unsigned b) { return a > b ? a : b; }
-
-/* Analog sweep. A digital own link cannot fake video sync, so only its centre is skipped
- * (a wider skip would hide an analog intruder next to it). An own analog VTX leaks sync
- * into neighbouring channels at close range, so it gets its configurable skip. */
-static bool quad_skip_analog_link(quad_own_t own, unsigned mhz) {
-    return own.mhz && quad_distance(own.mhz, mhz) <= quad_max(own.skip, QUAD_ANALOG_GUARD_MHZ);
-}
-
-/* The wideband digital probe sees the whole own link, including an own analog FM carrier. */
-static bool quad_skip_digital_link(quad_own_t own, unsigned mhz) {
-    const unsigned guard = quad_max(quad_max(own.skip, own.width / 2), QUAD_ANALOG_GUARD_MHZ);
-    return own.mhz && quad_distance(own.mhz, mhz) <= guard;
-}
-
+static bool quad_overlaps(quad_own_t own, unsigned mhz, unsigned width_mhz) { return rust_quad_overlaps(own, mhz, width_mhz); }
+/* Analog sweep: +-skip around an own analog VTX (it leaks sync), +-10 around a digital one. */
+static bool quad_skip_analog_link(quad_own_t own, unsigned mhz) { return rust_quad_skip_analog_link(own, mhz); }
+/* The wideband digital probe sees the whole own link: max(skip, width/2, 10). */
+static bool quad_skip_digital_link(quad_own_t own, unsigned mhz) { return rust_quad_skip_digital_link(own, mhz); }
 static quad_own_t quad_own_link(unsigned mhz, bool digital, unsigned width, unsigned skip) {
-    return (quad_own_t){mhz, width ? width : (digital ? QUAD_DIGITAL_WIDTH : QUAD_ANALOG_WIDTH), digital,
-                        skip ? skip : (digital ? QUAD_ANALOG_GUARD_MHZ : QUAD_OWN_ANALOG_SKIP_MHZ)};
+    return rust_quad_own_link(mhz, digital, width, skip);
 }
 
 static bool quad_skip_analog(unsigned mhz) { return quad_skip_analog_link(quad_own(), mhz); }
 static bool quad_skip_digital(unsigned mhz) { return quad_skip_digital_link(quad_own(), mhz); }
 
-/* Betaflight keeps 16 characters per custom message; longer text is clipped here. */
-static void quad_line(char out[17], const char *fmt, ...) {
-    va_list args;
-    va_start(args, fmt);
-    vsnprintf(out, 17, fmt, args);
-    va_end(args);
-    /* An empty custom message shows the literal "CUSTOM_MSGn", so blank with a space. */
-    if (!out[0]) strcpy(out, " ");
-}
-
-/* Strength as Betaflight draws RSSI: SYM_RSSI (0x01, the antenna glyph; custom messages are copied to the OSD
- * unfiltered) and a number. The number is dB over the noise floor from contrast in 0.01 dB, not dBm: the C5 is
- * not calibrated for absolute power. Returns 0 for unknown, else 1-99. */
-#define QUAD_SYM_RSSI '\x01'
-static unsigned quad_db(int32_t contrast) {
-    if (contrast == INT32_MIN || contrast < 100) return 0;
-    return contrast >= 9900 ? 99 : (unsigned)contrast / 100;
-}
-
-/* One name per frequency. The scanner's channel list holds every band, so one VTX could show as A4 (5805)
- * on one pass and R5 (5806) on the next. Pick by fixed band priority (Raceband, Fatshark, A, B, E) among
- * channels within 3 MHz, and show that channel's frequency, so a VTX keeps one name. */
-static void quad_channel(unsigned mhz, char name[3], unsigned *shown_mhz) {
-    static const char bands[] = "RFABE";
-    static const uint16_t table[5][8] = {
-        {5658, 5695, 5732, 5769, 5806, 5843, 5880, 5917},   /* R */
-        {5740, 5760, 5780, 5800, 5820, 5840, 5860, 5880},   /* F */
-        {5865, 5845, 5825, 5805, 5785, 5765, 5745, 5725},   /* A */
-        {5733, 5752, 5771, 5790, 5809, 5828, 5847, 5866},   /* B */
-        {5705, 5685, 5665, 5645, 5885, 5905, 5925, 5945},   /* E */
-    };
-    for (unsigned b = 0; b < 5; b++)
-        for (unsigned c = 0; c < 8; c++)
-            if (quad_distance(table[b][c], mhz) <= 3) {
-                name[0] = bands[b]; name[1] = (char)('1' + c); name[2] = '\0';
-                *shown_mhz = table[b][c];
-                return;
-            }
-    strcpy(name, "?"); *shown_mhz = mhz;
-}
-/* OSD block: custom messages 1-4 at column 22, rows 3-6, right of Betaflight's horizon sidebar (bar at column 21,
- * rows 3-9 for the default sidebar position 14,6), so lines are at most QUAD_COLS characters; DETECTED (8) runs
- * into column 29. While zeroing: RFWR, ZEROING and the seconds left. Then line 1 is RFWR ON (line 2 NOVTX,
- * steady, when the own channel is unknown and nothing is detected). Contacts take lines 2-3, most urgent first: a video contact is "AV R3" then
- * "5732<RSSI>21"; else RC and RID one line each. Contacts stay visible; only DETECTED on line 4 blinks.
- * What does not fit is dropped. */
+/* OSD block: custom messages 1-4 at column 22, rows 3-6, right of Betaflight's horizon sidebar, so lines are at
+ * most QUAD_COLS characters; DETECTED (8) runs into column 29. Text is built by rust-scout (quad.rs: lines()):
+ * zeroing shows RFWR / ZEROING / seconds left; then RFWR ON, contacts on lines 2-3 ("AV R3" + "5732<RSSI>21",
+ * else DV, RC, RID), NOVTX when the own channel is unknown, and DETECTED on line 4, the only part that blinks.
+ * Strength = SYM_RSSI (0x01) + dB over the noise floor (not dBm). */
 #define QUAD_COLS 7
-#define QUAD_BLINK_ON_US 1000000LL    /* slow blink, easy to read: 1 s on, 0.5 s off */
-#define QUAD_BLINK_PERIOD_US 1500000LL
-static void quad_lines(const quad_view_t *v, bool blink_off, char out[4][17]) {
-    unsigned db, k = 0;
-    char rows[2][17];
-    if (v->zeroing) {
-        quad_line(out[0], "RFWR");
-        quad_line(out[1], "ZEROING");
-        quad_line(out[2], "%u", v->zero_left);
-        quad_line(out[3], "");
-        return;
-    }
-    quad_line(out[0], "RFWR ON");
-    if (v->analog_name) {
-        char name[3];
-        unsigned mhz;
-        quad_channel(v->analog_mhz, name, &mhz);
-        quad_line(rows[k++], "AV %s", name);
-        db = quad_db(v->analog_strength);
-        if (db) quad_line(rows[k++], "%u%c%u", mhz, QUAD_SYM_RSSI, db);
-        else quad_line(rows[k++], "%u", mhz);
-    }
-    if (v->digital_kind && !k) {
-        quad_line(rows[k++], "DV %s", v->digital_kind == SCOUT_RF_O4 ? "O4" : v->digital_kind == SCOUT_RF_AVATAR ? "WS" :
-                                      v->digital_kind == SCOUT_RF_DJI ? "DJI" : "?");
-        db = quad_db(v->digital_contrast > INT32_MAX ? INT32_MAX : (int32_t)v->digital_contrast);
-        if (db) quad_line(rows[k++], "%u%c%u", v->digital_mhz, QUAD_SYM_RSSI, db);
-        else quad_line(rows[k++], "%u", v->digital_mhz);
-    }
-    /* RC fits 7 characters only for one type; both show as RC 2. */
-    if ((v->elrs || v->dji) && k < 2) quad_line(rows[k++], v->elrs && v->dji ? "RC 2" : v->elrs ? "RC ELRS" : "RC DJI");
-    /* Remote ID counts recent reports, not aircraft: one drone broadcasts many. */
-    if (v->rid && k < 2) quad_line(rows[k++], "RID %u", v->rid > 9 ? 9 : v->rid);
-    if (!k && !v->own.mhz) quad_line(rows[0], "NOVTX");   /* steady: the own-channel skip is off */
-    for (unsigned i = 0; i < 2; i++) {
-        if (!k && !v->own.mhz && !i) strcpy(out[1], rows[0]);
-        else if (i < k) strcpy(out[1 + i], rows[i]);
-        else quad_line(out[1 + i], "");
-    }
-    quad_line(out[3], k && !blink_off ? "DETECTED" : "");
-}
-/* Keep a new contact visible for a full on-period, regardless of blink phase. */
+#define QUAD_SYM_RSSI '\x01'
 typedef struct { uint64_t contacts; int64_t visible_until; } quad_blink_t;
-static bool quad_blink_off(quad_blink_t *blink, const quad_view_t *v, int64_t now) {
-    const uint64_t contacts = v->zeroing ? 0 : (uint64_t)v->analog_mhz |
-        ((uint64_t)v->digital_mhz << 13) | ((uint64_t)v->digital_kind << 26) |
-        ((uint64_t)v->elrs << 29) | ((uint64_t)v->dji << 30) | ((uint64_t)v->rid << 31);
-    if (contacts != blink->contacts) {
-        blink->contacts = contacts;
-        blink->visible_until = contacts ? now + QUAD_BLINK_ON_US : 0;
-    }
-    return now >= blink->visible_until && now % QUAD_BLINK_PERIOD_US >= QUAD_BLINK_ON_US;
-}
+extern unsigned rust_quad_db(int32_t contrast);
+extern void rust_quad_channel(unsigned mhz, char name[3], unsigned *shown_mhz);
+extern void rust_quad_lines(const quad_view_t *v, bool blink_off, char out[4][17]);
+extern bool rust_quad_blink_off(quad_blink_t *blink, const quad_view_t *v, int64_t now);
+static unsigned quad_db(int32_t contrast) { return rust_quad_db(contrast); }
+/* One name per frequency (band priority R F A B E within 3 MHz), so a VTX never flips between A4 and R5. */
+static void quad_channel(unsigned mhz, char name[3], unsigned *shown_mhz) { rust_quad_channel(mhz, name, shown_mhz); }
+static void quad_lines(const quad_view_t *v, bool blink_off, char out[4][17]) { rust_quad_lines(v, blink_off, out); }
+/* Keep a new contact visible for a full on-period (1 s on, 0.5 s off), regardless of blink phase. */
+static bool quad_blink_off(quad_blink_t *blink, const quad_view_t *v, int64_t now) { return rust_quad_blink_off(blink, v, now); }
 
 /* Bench timing only: no allocations, radio changes or periodic console traffic. */
 typedef struct {
@@ -215,8 +119,7 @@ static void quad_perf_ui(int64_t now) {
  * stronger, and control-link types seen while zeroing stay hidden. Limit: a real transmitter on during
  * zeroing is learned too, and other ELRS pilots are hidden once our own ELRS is (ELRS hops, no frequency). */
 #define QUAD_ZERO_US 10000000LL   /* ~one scan pass: enough since every shortlisted channel is learned; ELRS may need another */
-#define QUAD_ZERO_NEAR_MHZ 10
-#define QUAD_ZERO_MARGIN 1500     /* 0.01 dB: 15 dB; one ghost swung 6-27 dB between locks (bench) */
+/* QUAD_ZERO_NEAR_MHZ = 10 and QUAD_ZERO_MARGIN = 15 dB (one ghost swung 6-27 dB between locks) live in quad.rs. */
 #define QUAD_ZERO_SPOTS 12
 typedef struct { uint16_t mhz; int32_t strength; } quad_spot_t;
 typedef struct {
@@ -225,28 +128,17 @@ typedef struct {
     unsigned spots;
     bool elrs, dji;
 } quad_zero_t;
+_Static_assert(sizeof(quad_zero_t) == 112, "quad_zero_t is shared with rust-scout");
 static quad_zero_t quad_zero;
+extern void rust_quad_zero_start(quad_zero_t *z, int64_t now);
+extern void rust_quad_zero_learn(quad_zero_t *z, unsigned mhz, int32_t strength);
+extern bool rust_quad_zero_masks(const quad_zero_t *z, unsigned mhz, int32_t strength);
 
-static void quad_zero_start(quad_zero_t *z, int64_t now) { *z = (quad_zero_t){.until = now + QUAD_ZERO_US}; }
-
-static void quad_zero_learn(quad_zero_t *z, unsigned mhz, int32_t strength) {
-    for (unsigned i = 0; i < z->spots; i++)
-        if (quad_distance(z->spot[i].mhz, mhz) <= QUAD_ZERO_NEAR_MHZ) {
-            if (strength > z->spot[i].strength) z->spot[i].strength = strength;
-            return;
-        }
-    if (z->spots < QUAD_ZERO_SPOTS) z->spot[z->spots++] = (quad_spot_t){(uint16_t)mhz, strength};
-}
-
+static void quad_zero_start(quad_zero_t *z, int64_t now) { rust_quad_zero_start(z, now); }
+/* Learns a spot, or raises the one within QUAD_ZERO_NEAR_MHZ to the stronger reading. */
+static void quad_zero_learn(quad_zero_t *z, unsigned mhz, int32_t strength) { rust_quad_zero_learn(z, mhz, strength); }
 /* True when a hit should stay hidden. Unknown strength (INT32_MIN) cannot prove it got stronger. */
-static bool quad_zero_masks(const quad_zero_t *z, unsigned mhz, int32_t strength) {
-    for (unsigned i = 0; i < z->spots; i++) {
-        if (quad_distance(z->spot[i].mhz, mhz) > QUAD_ZERO_NEAR_MHZ) continue;
-        if (strength == INT32_MIN || z->spot[i].strength == INT32_MIN) return true;
-        if (strength < z->spot[i].strength + QUAD_ZERO_MARGIN) return true;
-    }
-    return false;
-}
+static bool quad_zero_masks(const quad_zero_t *z, unsigned mhz, int32_t strength) { return rust_quad_zero_masks(z, mhz, strength); }
 static void quad_selftest(void) {
     const quad_own_t analog = quad_own_link(5806, false, 0, 0), digital = quad_own_link(5800, true, 0, 0);
     quad_blink_t blink = {0};
@@ -341,9 +233,9 @@ static bool quad_own_save(void) {
 }
 
 /* USB console: RWR OWN <mhz> A [skip] | RWR OWN <mhz> D [width] | RWR OWN OFF | RWR OWN? */
+extern bool rust_quad_parse_own(const char *args, quad_own_t *own);
 static bool quad_command(const char *line) {
-    char answer[240], kind, extra, manual[32], fc[32], used[32];
-    unsigned mhz, value = 0;
+    char answer[240], manual[32], fc[32], used[32];
     if (!strcmp(line, "RWR OWN?")) {
         quad_own_describe(manual, quad_manual);
         quad_own_describe(fc, quad_fc);
@@ -391,68 +283,34 @@ static bool quad_command(const char *line) {
         return true;
     }
     if (strncmp(line, "RWR OWN ", 8)) return false;
-    const int fields = sscanf(line + 8, "%u %c %u %c", &mhz, &kind, &value, &extra);
-    const bool digital = kind == 'D';
+    quad_own_t own;
     /* 4900-6400 covers Ascent's band; a link outside what the C5 scans just clears NOVTX and skips nothing */
-    if (fields < 2 || fields > 3 || mhz < 4900 || mhz > 6400 || (kind != 'A' && kind != 'D') ||
-        (fields == 3 && (value < 10 || value > 60))) {
+    if (!rust_quad_parse_own(line + 8, &own)) {
         reply("ERR own_args (RWR OWN <4900-6400> A [skip 10-60] | D [width 10-60] | OFF | ?)\n");
         return true;
     }
-    if (fields < 3) value = 0;
-    quad_manual = quad_own_link(mhz, digital, digital ? value : 0, digital ? 0 : value);
+    quad_manual = own;
     reply(quad_own_save() ? "OK\n" : "ERR own_save\n");
     return true;
 }
 
-static uint8_t quad_crc8(uint8_t crc, const uint8_t *p, size_t n) {
-    while (n--) {
-        crc ^= *p++;
-        for (int i = 0; i < 8; i++) crc = crc & 0x80 ? (uint8_t)((crc << 1) ^ 0xD5) : (uint8_t)(crc << 1);
-    }
-    return crc;
-}
-
-static void quad_msp2_send(uint16_t cmd, const uint8_t *payload, uint16_t size) {
-    uint8_t f[8 + 32 + 1] = {'$', 'X', '<', 0, cmd & 255, cmd >> 8, size & 255, size >> 8};
-    if (size > 32) return;
-    memcpy(f + 8, payload, size);
-    f[8 + size] = quad_crc8(0, f + 3, 5 + size);
-    uart_write_bytes(QUAD_UART, f, 9 + size);
-}
-
+extern size_t rust_quad_text_frame(unsigned slot, const char *text, uint8_t out[41]);
+/* MSP2_SET_TEXT (0x3007), text type 7 + slot = Betaflight custom message slot + 1. */
 static void quad_set_text(unsigned slot, const char *text) {
-    uint8_t p[2 + 16] = {7 + slot, (uint8_t)strlen(text)};
-    memcpy(p + 2, text, p[1]);
-    quad_msp2_send(0x3007, p, 2 + p[1]);
+    uint8_t f[41];
+    const size_t n = rust_quad_text_frame(slot, text, f);
+    if (n) uart_write_bytes(QUAD_UART, f, n);
 }
 
 /* Read MSP v1 replies; only MSP_VTX_CONFIG is used. */
+typedef struct { uint8_t frame[64]; unsigned have; } quad_msp_t;
+extern bool rust_quad_msp_feed(quad_msp_t *m, const uint8_t *bytes, size_t n, quad_own_t *own);
 static void quad_msp_poll(int64_t now) {
-    static uint8_t frame[64];
-    static unsigned have;
+    static quad_msp_t msp;
     static int64_t vtx_at;
     uint8_t in[64];
-    int n = uart_read_bytes(QUAD_UART, in, sizeof in, 0);
-    for (int i = 0; i < n; i++) {
-        const uint8_t b = in[i];
-        if (have == 0 && b != '$') continue;
-        if ((have == 1 && b != 'M') || (have == 2 && b != '>')) { have = b == '$'; continue; }
-        frame[have++] = b;
-        if (have < 5) continue;
-        const unsigned size = frame[3];
-        if (size > sizeof frame - 6) { have = 0; continue; }
-        if (have < 6 + size) continue;
-        uint8_t crc = 0;
-        for (unsigned k = 3; k < 5 + size; k++) crc ^= frame[k];
-        if (crc == frame[5 + size] && frame[4] == 88 && size >= 7) {
-            /* Payload: type, band, channel, power, pitmode, freq (u16 LE), ... */
-            const bool digital = frame[5] == QUAD_VTXDEV_MSP;
-            quad_fc = quad_own_link(frame[10] | frame[11] << 8, digital, 0, 0);
-            vtx_at = now;
-        }
-        have = 0;
-    }
+    const int n = uart_read_bytes(QUAD_UART, in, sizeof in, 0);
+    if (n > 0 && rust_quad_msp_feed(&msp, in, (size_t)n, &quad_fc)) vtx_at = now;
     if (vtx_at && now - vtx_at > QUAD_VTX_STALE_US) quad_fc = (quad_own_t){0}, vtx_at = 0;
 }
 

@@ -5,6 +5,7 @@
 mod composite;
 mod digital;
 mod remote_id;
+mod quad;
 mod rfwr;
 #[allow(dead_code)] // no C caller yet: ported ahead of the switch, checked by quad/parity
 mod track;

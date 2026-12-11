@@ -5,6 +5,8 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+
+from tests.rust_core import link_args
 ROOT=Path(__file__).resolve().parents[1]
 CC=os.environ.get("SCOUT_TEST_CC") or shutil.which("cc")
 class AnalogPriority(unittest.TestCase):
@@ -63,6 +65,6 @@ int main(void){
             folder=Path(folder);unit=folder/"test.c";binary=folder/"test.exe"
             unit.write_text(harness,encoding="utf-8")
             command=[CC]+(["cc"] if Path(CC).stem=="zig" else [])
-            result=subprocess.run(command+["-std=c11","-O2","-UNDEBUG",str(unit),"-o",str(binary)],capture_output=True,text=True)
+            result=subprocess.run(command+["-std=c11","-O2","-UNDEBUG",str(unit),"-o",str(binary)] + link_args(),capture_output=True,text=True)
             self.assertEqual(result.returncode,0,result.stdout+result.stderr)
             subprocess.run([str(binary)],check=True,capture_output=True)

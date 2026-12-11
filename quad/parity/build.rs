@@ -9,7 +9,7 @@ fn main() {
         Err(_) => PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join(".."),
     };
     cc::Build::new().file("c/reference.c").include(root.join(family)).flag_if_supported("-std=c11").compile("reference");
-    println!("cargo:rerun-if-changed=c/reference.c");
+    println!("cargo:rerun-if-changed=c");
     println!("cargo:rerun-if-changed={}", root.join(family).display());
     println!("cargo:rerun-if-env-changed=SIGNALSCOUT_SRC");
 }

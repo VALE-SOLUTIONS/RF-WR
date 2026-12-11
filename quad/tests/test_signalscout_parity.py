@@ -12,6 +12,8 @@ import subprocess
 import tempfile
 import unittest
 
+from tests.rust_core import link_args
+
 ROOT = Path(__file__).resolve().parents[1]
 CC = os.environ.get("SCOUT_TEST_CC") or shutil.which("cc")
 SIGNALSCOUT = os.environ.get("SIGNALSCOUT_SRC")
@@ -30,7 +32,7 @@ def run_c(test, source):
         unit, binary = folder / "test.c", folder / "test.exe"
         unit.write_text(source, encoding="utf-8")
         command = [CC] + (["cc"] if Path(CC).stem == "zig" else [])
-        compiled = subprocess.run(command + ["-std=c11", "-O2", "-UNDEBUG", f"-I{ROOT / FAMILY}", str(unit), "-o", str(binary)],
+        compiled = subprocess.run(command + ["-std=c11", "-O2", "-UNDEBUG", f"-I{ROOT / FAMILY}", str(unit), "-o", str(binary)] + link_args(),
                                   capture_output=True, text=True)
         test.assertEqual(compiled.returncode, 0, compiled.stdout + compiled.stderr)
         run = subprocess.run([str(binary)], capture_output=True, text=True)

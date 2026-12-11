@@ -3,10 +3,29 @@
 
 #[path = "../../rust-scout/src/track.rs"]
 pub mod track;
+#[path = "../../rust-scout/src/quad.rs"]
+pub mod quad;
 
 pub mod reference {
-    use crate::track::Track;
+    use crate::{quad::{Blink, Own, View, Zero}, track::Track};
     extern "C" {
+        pub fn ref_quad_own_link(mhz: u32, digital: bool, width: u32, skip: u32) -> Own;
+        pub fn ref_quad_overlaps(own: Own, mhz: u32, width: u32) -> bool;
+        pub fn ref_quad_skip_analog_link(own: Own, mhz: u32) -> bool;
+        pub fn ref_quad_skip_digital_link(own: Own, mhz: u32) -> bool;
+        pub fn ref_quad_db(contrast: i32) -> u32;
+        pub fn ref_quad_channel(mhz: u32, name: *mut [u8; 3], shown: *mut u32);
+        pub fn ref_quad_lines(v: *const View, blink_off: bool, out: *mut [[u8; 17]; 4]);
+        pub fn ref_quad_blink_off(b: *mut Blink, v: *const View, now: i64) -> bool;
+        pub fn ref_quad_zero_start(z: *mut Zero, now: i64);
+        pub fn ref_quad_zero_learn(z: *mut Zero, mhz: u32, strength: i32);
+        pub fn ref_quad_zero_masks(z: *const Zero, mhz: u32, strength: i32) -> bool;
+        pub fn ref_quad_crc8(crc: u8, p: *const u8, n: usize) -> u8;
+        pub fn ref_quad_msp_bytes(frame: *mut [u8; 64], have: *mut u32, bytes: *const u8, n: i32, fc: *mut Own) -> bool;
+        pub fn ref_quad_parse_own(args: *const u8, own: *mut Own) -> bool;
+        pub fn ref_quad_text_frame(slot: u32, text: *const u8, out: *mut [u8; 41]) -> usize;
+        pub fn ref_sizeof_zero() -> u32;
+        pub fn ref_sizeof_view() -> u32;
         pub fn ref_rf_finish_sweep(track: *mut Track) -> bool;
         pub fn ref_rf_near(a: u32, b: u32) -> bool;
     }

@@ -6,6 +6,8 @@ import subprocess
 import tempfile
 import unittest
 
+from tests.rust_core import link_args
+
 ROOT = Path(__file__).resolve().parents[1]
 CC = os.environ.get("SCOUT_TEST_CC") or shutil.which("cc")
 
@@ -16,11 +18,9 @@ class QuadPerformance(unittest.TestCase):
         own = source[source.index("typedef struct { uint16_t mhz;"):source.index("static quad_own_t quad_fc")]
         start = source.index("typedef struct {\n    quad_own_t own;")
         view = source[start:source.index("} quad_view_t;", start) + len("} quad_view_t;")]
-        start = source.index("#define QUAD_BLINK_ON_US")
-        constants = source[start:source.index("static void quad_lines", start)]
-        start = source.index("static void quad_line(")
-        lines = source[start:source.index("/* Keep a new contact visible", start)]
-        start = source.index("/* Keep a new contact visible")
+        start = source.index("#define QUAD_COLS")
+        lines = source[start:source.index("/* Bench timing only", start)]
+        start = source.index("/* Bench timing only")
         helpers = source[start:source.index("/* Startup zeroing.", start)]
         harness = r"""
 #include <assert.h>
@@ -32,9 +32,6 @@ class QuadPerformance(unittest.TestCase):
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#define SCOUT_RF_O4 1
-#define SCOUT_RF_AVATAR 2
-#define SCOUT_RF_DJI 4
 static unsigned quad_distance(unsigned a,unsigned b){return (unsigned)abs((int)a-(int)b);}
 """ + own + view + "\n" + lines + helpers + r"""
 int main(void) {
@@ -83,7 +80,7 @@ int main(void) {
             binary=folder/"test.exe"
             unit.write_text(harness,encoding="utf-8")
             command=[CC]+(["cc"] if Path(CC).stem=="zig" else [])
-            compiled = subprocess.run(command+["-std=c11","-O2","-UNDEBUG",str(unit),"-o",str(binary)],capture_output=True,text=True)
+            compiled = subprocess.run(command+["-std=c11","-O2","-UNDEBUG",str(unit),"-o",str(binary)] + link_args(),capture_output=True,text=True)
             self.assertEqual(compiled.returncode,0,compiled.stdout+compiled.stderr)
             subprocess.run([str(binary)],check=True,capture_output=True)
 

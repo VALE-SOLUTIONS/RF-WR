@@ -1,0 +1,38 @@
+# Rust port
+
+Goal: all RF-WR firmware code in Rust, as far as practical. Chosen 2026-12-11: **std on ESP-IDF (`esp-idf-svc`), incremental**.
+
+## What "pure Rust" can and cannot mean here
+
+The detection runs on Espressif's closed PHY calls (`phy_force_rx_gain`, `phy_pbus_*`, `phy_set_freq`, the RF dump into PARLIO), and Wi-Fi and BLE Remote ID need Espressif's binary stacks. Those stay as Espressif's binaries whatever the toolchain. ESP-IDF is the stack that already sets them up correctly for these calls, which is why the port keeps it underneath rather than moving to `no_std` esp-hal and rebuilding PHY bring-up from scratch.
+
+## How a module moves
+
+1. Write the Rust in `quad/rust-scout/src/`, same `#[repr(C)]` layout as the C structs it touches.
+2. Freeze the C it replaces in `quad/parity/c/` (verbatim, from the commit before the switch) and add differential tests in `quad/parity/tests/`: seeded inputs, C and Rust side by side, outputs and state compared exactly.
+3. Prove the tests can fail: inject small bugs (an off-by-one, a wrong constant) and check that a test catches each one.
+4. Replace the C body with a call to the Rust export (`rust_*`), keeping the C function names so callers do not change.
+5. Build both boards (XIAO, NiceMCU), run every host gate, commit.
+
+SignalScout-shared detection: `tests/test_signalscout_parity.py` keeps the byte-identical check for files that are still C. When one of those moves to Rust, its SignalScout C becomes the frozen reference in `quad/parity/c/` (`build.rs` reads `SIGNALSCOUT_SRC` when set), so the Rust is checked against SignalScout itself. Later SignalScout changes then have to be ported by hand and land in the reference first.
+
+## Status
+
+| Area | Files (C) | State |
+|---|---|---|
+| Digital confirmation (`scout_rf_finish_sweep`) | `scout_digital.h` | Rust in `track.rs`, parity-tested; C caller not switched yet (file is SignalScout-shared) |
+| RF-WR quad layer: own link, skips, zeroing, OSD lines, blink, MSP framing and VTX parser, `RWR OWN` parser | `scout_quad.h` | **Rust** (`quad.rs`), C keeps UART, NVS and console I/O |
+| Already Rust before the port | `digital.rs`, `composite.rs`, `remote_id.rs`, `rfwr.rs` | Rust |
+| Analog video detection | `scout_video.h`, `fpv_detect.h`, `fpv_scan.h` | C |
+| Scan loop, probe, shortlist, console | `cyd_ui.h` (3,000 lines) | C |
+| Remote ID presence | `scout_remote_id.h` | C |
+| Demod and spectrum DSP | `demod_dsp.h`, `c5_*.h`, `cspec_dsp.h`, `spectrum*.c` | C |
+| Capture and PHY | `parlio_cap.h`, `c5_engine.h`, `dc_cal.h`, `receiver.c` | C (last: needs hardware to verify) |
+| Entry point, UART, NVS, USB console | `receiver.c`, `scout_quad.h` | C, moves to `esp-idf-svc` at the end |
+
+Hardware: nothing ported has been on a board yet. `quad_selftest()` still runs at boot and now asserts the Rust code; check for `RWR quad selftest OK` on USB after flashing.
+
+## Known limits
+
+- The host gates link `rust-scout` built for the host. On Windows with `SCOUT_TEST_CC=zig.exe`, Rust's default host target is MSVC; if linking fails there, use `rustup target add x86_64-pc-windows-gnu` and build `rust-scout` for it, or run the gates in WSL.
+- `RWR OWN` numbers past 4,294,967,295 saturate (newlib's behaviour, which is what the device ran); the host C test library wraps instead, so the parity test stays at 9 digits.

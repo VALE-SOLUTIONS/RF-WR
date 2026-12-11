@@ -6,6 +6,8 @@ import subprocess
 import tempfile
 import unittest
 
+from tests.rust_core import link_args
+
 ROOT=Path(__file__).resolve().parents[1]
 CC=os.environ.get("SCOUT_TEST_CC") or shutil.which("cc")
 
@@ -65,7 +67,7 @@ int main(void){
             folder=Path(folder);unit=folder/"test.c";binary=folder/"test.exe"
             unit.write_text(harness,encoding="utf-8")
             command=[CC]+(["cc"] if Path(CC).stem=="zig" else [])
-            compiled=subprocess.run(command+["-std=c11","-O2","-UNDEBUG",str(unit),"-o",str(binary)],capture_output=True,text=True)
+            compiled=subprocess.run(command+["-std=c11","-O2","-UNDEBUG",str(unit),"-o",str(binary)] + link_args(),capture_output=True,text=True)
             self.assertEqual(compiled.returncode,0,compiled.stdout+compiled.stderr)
             run=subprocess.run([str(binary)],capture_output=True,text=True)
             self.assertEqual(run.returncode,0,run.stdout+run.stderr)
