@@ -33,7 +33,8 @@ Chosen 2026-12-11: port what the XIAO and NiceMCU quad images run and delete the
 | Scan decisions: digital probe profiles, family and best-hit rule; analog shortlist order; recheck winner; comparison winner (quality, learned self-emission, cleaner neighbour) | `scout_rf_probe`, `scout_shortlist`, `scout_recheck_winner`, `scout_finish_comparison` in `cyd_ui.h` | **Rust** (`scan.rs`); C keeps the radio work (retune, spectrum, captures) and the zeroing lookups it feeds in |
 | Rest of the scan loop, console | `cyd_ui.h` | C |
 | Remote ID bookkeeping: merge, signal trend, 30 s expiry, sighting store, OSD presence windows, name-match filing | `scout_remote_id.h` | **Rust** (`rid.rs`); decoding was already Rust (`remote_id.rs`); Wi-Fi/BLE radio control and channel schedule stay C |
-| Demod and spectrum DSP | `demod_dsp.h`, `c5_*.h`, `cspec_dsp.h`, `spectrum*.c` | C |
+| Power spectrum for the scan loop and `SPEC`/`SWEEP`: mean removal, Hann window, FFT (in IRAM, as before), averaging, 0.01 dB | `spec_compute`, `fft_i32`, `db100_u64` in `c5_dsp.h` | **Rust** (`spectrum.rs`); the sine and log2 tables are still built in C (newlib float) and passed in, so the device values are unchanged |
+| Rest of demod and spectrum DSP | `demod_dsp.h`, `c5_*.h`, `cspec_dsp.h`, `spectrum*.c` | C |
 | Capture and PHY | `parlio_cap.h`, `c5_engine.h`, `dc_cal.h`, `receiver.c` | C (last: needs hardware to verify) |
 | Entry point, UART, NVS, USB console | `receiver.c`, `scout_quad.h` | C, moves to `esp-idf-svc` at the end |
 

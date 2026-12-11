@@ -56,3 +56,12 @@ int ref_scan_compare_winner(const scout_candidate_t *c, unsigned count, const un
     return scan_compare_winner(c, count, mhz, masked, quad, zero_on, quality);
 }
 unsigned ref_sizeof_candidate(void) { return sizeof(scout_candidate_t); }
+
+#include "spectrum_reference.h"
+const int16_t *ref_sin_tab(void) { dsp_init_tables(); return sin_tab; }
+const int16_t *ref_db100_lt(void) { (void)db100_u64(1); return db100_lt_ref; }
+int32_t ref_db100(uint64_t v) { return db100_u64(v); }
+void ref_fft(int32_t *x, unsigned n) { dsp_init_tables(); fft_i32(x, n); }
+void ref_spec_power(const uint32_t *samples, unsigned nfft, unsigned navg, int16_t *out, int32_t *x, uint64_t *acc) {
+    spec_power(samples, nfft, navg, out, x, acc);
+}

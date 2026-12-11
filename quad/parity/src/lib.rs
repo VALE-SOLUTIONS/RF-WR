@@ -11,6 +11,8 @@ pub mod video;
 pub mod rid;
 #[path = "../../rust-scout/src/scan.rs"]
 pub mod scan;
+#[path = "../../rust-scout/src/spectrum.rs"]
+pub mod spectrum;
 
 pub mod reference {
     use crate::{quad::{Blink, Own, View, Zero}, track::Track};
@@ -56,6 +58,11 @@ pub mod reference {
         pub fn ref_scan_compare_winner(c: *const crate::scan::Candidate, count: u32, mhz: *const u32, masked: *const bool,
                                        quad: bool, zero_on: bool, quality: *mut u32) -> i32;
         pub fn ref_sizeof_candidate() -> u32;
+        pub fn ref_sin_tab() -> *const [i16; 1024];
+        pub fn ref_db100_lt() -> *const [i16; 65];
+        pub fn ref_db100(v: u64) -> i32;
+        pub fn ref_fft(x: *mut i32, n: u32);
+        pub fn ref_spec_power(samples: *const u32, nfft: u32, navg: u32, out: *mut i16, x: *mut i32, acc: *mut u64);
         pub fn ref_rf_near(a: u32, b: u32) -> bool;
     }
 }

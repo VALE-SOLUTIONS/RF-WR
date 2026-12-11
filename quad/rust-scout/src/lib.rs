@@ -9,6 +9,7 @@ mod quad;
 mod rfwr;
 mod rid;
 mod scan;
+mod spectrum;
 mod video;
 #[allow(dead_code)] // no C caller yet: ported ahead of the switch, checked by quad/parity
 mod track;
