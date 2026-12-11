@@ -5,6 +5,8 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+
+from tests.rust_core import link_args
 ROOT=Path(__file__).resolve().parents[1]
 CC=os.environ.get("SCOUT_TEST_CC") or shutil.which("cc")
 class AnalogPriority(unittest.TestCase):
@@ -14,7 +16,11 @@ class AnalogPriority(unittest.TestCase):
         quad=(ROOT/"main/families/c5_c6_c61/scout_quad.h").read_text(encoding="utf-8")
         body=ui[ui.index("static void scout_finish_comparison("):ui.index("static void scout_compare_step(")]
         verify=body[body.index("    if (scout.candidate_count) {"):body.index("    now = esp_timer_get_time();")]
-        selection=body[body.index("    int best = -1;"):body.index("    scout.last_compared = scout.candidate_count;",body.index("    int best = -1;"))]
+        selection=body[body.index("    /* Winner:"):body.index("    scout.last_compared = scout.candidate_count;",body.index("    /* Winner:"))]
+        scan=(ROOT/"main/families/c5_c6_c61/fpv_scan.h").read_text(encoding="utf-8")
+        scan_types=scan[scan.index("typedef struct {"):scan.index("#ifdef SCOUT_RUST_CORE")]
+        start=ui.index("typedef struct {\n    fpv_scan_t sync;")
+        candidate=ui[start:ui.index("} scout_candidate_t;",start)+len("} scout_candidate_t;")]+"\n"
         zero=quad[quad.index("#define QUAD_ZERO_US"):quad.index("static void quad_selftest(")]
         harness=r"""
 #include <assert.h>
@@ -29,9 +35,10 @@ class AnalogPriority(unittest.TestCase):
 #define SCOUT_NEARBY_MHZ 10
 static unsigned quad_distance(unsigned a,unsigned b){return abs((int)a-(int)b);}
 """+zero+r"""
-typedef struct {struct {unsigned mode;} sync; unsigned channel,h_pairs,observations,video_checks,clean_lines;} scout_candidate_t;
+#define SCOUT_CONTENDERS 3
+"""+scan_types+candidate+r"""
 static const struct {unsigned mhz;} scout_channels[]={{5740},{5806},{5745}};
-static struct {unsigned candidate_count; scout_candidate_t candidates[3];} scout;
+static struct {unsigned candidate_count; scout_candidate_t candidates[SCOUT_CONTENDERS + 1];} scout;
 static int checked;
 static void quad_verify_analog(scout_candidate_t *c){checked=(int)(c-scout.candidates);}
 static int choose(int64_t now){
@@ -63,6 +70,6 @@ int main(void){
             folder=Path(folder);unit=folder/"test.c";binary=folder/"test.exe"
             unit.write_text(harness,encoding="utf-8")
             command=[CC]+(["cc"] if Path(CC).stem=="zig" else [])
-            result=subprocess.run(command+["-std=c11","-O2","-UNDEBUG",str(unit),"-o",str(binary)],capture_output=True,text=True)
+            result=subprocess.run(command+["-std=c11","-O2","-UNDEBUG",str(unit),"-o",str(binary)] + link_args(),capture_output=True,text=True)
             self.assertEqual(result.returncode,0,result.stdout+result.stderr)
             subprocess.run([str(binary)],check=True,capture_output=True)

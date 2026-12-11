@@ -56,3 +56,8 @@ Trademarks
 
 ESP32 is a trademark of Espressif Systems. ESPsoup is not affiliated with or
 endorsed by Espressif Systems or ESPARGOS.
+
+RF-WR note: this repository keeps only the ESP32-C5 quad build. Paths named
+above for other targets (main/targets/esp32s3, main/targets/esp32s31,
+platform/esp32s2, firmware-targets.json) were removed from RF-WR; they remain
+in upstream ESPsoup / ESP-SDR. The attributions above are kept unchanged.

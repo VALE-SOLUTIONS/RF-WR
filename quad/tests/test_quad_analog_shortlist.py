@@ -6,6 +6,8 @@ import subprocess
 import tempfile
 import unittest
 
+from tests.rust_core import link_args
+
 ROOT=Path(__file__).resolve().parents[1]
 CC=os.environ.get("SCOUT_TEST_CC") or shutil.which("cc")
 
@@ -16,6 +18,10 @@ class AnalogShortlist(unittest.TestCase):
         quad=(ROOT/"main/families/c5_c6_c61/scout_quad.h").read_text(encoding="utf-8")
         shortlist=ui[ui.index("static void scout_shortlist("):ui.index("static void scout_complete_recheck(")]
         zero=quad[quad.index("#define QUAD_ZERO_US"):quad.index("static void quad_selftest(")]
+        scan=(ROOT/"main/families/c5_c6_c61/fpv_scan.h").read_text(encoding="utf-8")
+        scan_types=scan[scan.index("typedef struct {"):scan.index("#ifdef SCOUT_RUST_CORE")]
+        start=ui.index("typedef struct {\n    fpv_scan_t sync;")
+        candidate=ui[start:ui.index("} scout_candidate_t;",start)+len("} scout_candidate_t;")]+"\n"
         harness=r"""
 #include <assert.h>
 #include <stdbool.h>
@@ -31,8 +37,7 @@ static int64_t esp_timer_get_time(void){return clock_us;}
 static unsigned quad_distance(unsigned a,unsigned b){return (unsigned)abs((int)a-(int)b);}
 """+zero+r"""
 typedef struct {unsigned h_pairs,v_pairs;int polarity;} fpv_evidence_t;
-typedef struct {unsigned mode;int polarity;int64_t deadline;} sync_t;
-typedef struct {sync_t sync;int32_t strength;unsigned channel;} scout_candidate_t;
+"""+scan_types+candidate+r"""
 static const struct {unsigned mhz;} scout_channels[]={{5725},{5740},{5705},{5806},{5880}};
 static struct {unsigned channel,skipped_mhz,recheck_channel,candidate_count;bool rechecking;scout_candidate_t candidates[4];} scout;
 static int32_t contrast=3000;
@@ -65,7 +70,7 @@ int main(void){
             folder=Path(folder);unit=folder/"test.c";binary=folder/"test.exe"
             unit.write_text(harness,encoding="utf-8")
             command=[CC]+(["cc"] if Path(CC).stem=="zig" else [])
-            compiled=subprocess.run(command+["-std=c11","-O2","-UNDEBUG",str(unit),"-o",str(binary)],capture_output=True,text=True)
+            compiled=subprocess.run(command+["-std=c11","-O2","-UNDEBUG",str(unit),"-o",str(binary)] + link_args(),capture_output=True,text=True)
             self.assertEqual(compiled.returncode,0,compiled.stdout+compiled.stderr)
             run=subprocess.run([str(binary)],capture_output=True,text=True)
             self.assertEqual(run.returncode,0,run.stdout+run.stderr)

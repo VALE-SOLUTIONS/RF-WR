@@ -1,4 +1,4 @@
-"""Run the shared production parser for both C5 and C61 with hardware stubs."""
+"""Run the production command parser for the C5 with hardware stubs."""
 from pathlib import Path
 import shutil
 import subprocess
@@ -154,7 +154,7 @@ int main(void) {
 '''
         with tempfile.TemporaryDirectory() as tmp:
             path=Path(tmp)/'commands.c';path.write_text(stub+handler+check)
-            for c61 in [0,1]:
-                binary=Path(tmp)/f'commands-{c61}'
-                subprocess.run(['cc','-std=c11','-DCONFIG_IDF_TARGET_ESP32C6=0','-I'+str(Path(__file__).resolve().parents[1]/'main/targets/esp32c61'),'-I'+str(Path(__file__).resolve().parents[1]/'main/common'),f'-DCONFIG_IDF_TARGET_ESP32C61={c61}',f'-DCONFIG_IDF_TARGET_ESP32C5={1-c61}',str(path),'-o',str(binary)],check=True)
-                subprocess.run([str(binary)],check=True)
+            # RF-WR builds ESP32-C5 only; the C61 half of this parser goes when receiver.c is ported.
+            binary=Path(tmp)/'commands'
+            subprocess.run(['cc','-std=c11','-DCONFIG_IDF_TARGET_ESP32C6=0','-DCONFIG_IDF_TARGET_ESP32C61=0','-DCONFIG_IDF_TARGET_ESP32C5=1','-I'+str(Path(__file__).resolve().parents[1]/'main/targets/esp32c5'),'-I'+str(Path(__file__).resolve().parents[1]/'main/common'),str(path),'-o',str(binary)],check=True)
+            subprocess.run([str(binary)],check=True)

@@ -190,9 +190,6 @@ static bool acquire_iq(unsigned n,unsigned divider,unsigned *capture_us) {
 
 #if CONFIG_IDF_TARGET_ESP32C5
 #include "c5_opt.h"        /* ESPsoup extensions (register-level engine, DSP, continuous capture) */
-#if defined(C5_GAP_PROBE)
-#include "c5_gap_probe.h"
-#endif
 #if CONFIG_ESPSOUP_CYD_UI
 #include "cyd_ui.h"        /* RockBase NM-CYD-C5 standalone screen + touch UI */
 #endif
@@ -256,14 +253,8 @@ static bool ring_test(const char *line) {
 
 static void handle_command(char *line);
 
-void app_main(void) {
-
-    esp_log_level_set("*",ESP_LOG_NONE);
-    esp_err_t e=nvs_flash_init();
-    if(e==ESP_ERR_NVS_NO_FREE_PAGES||e==ESP_ERR_NVS_NEW_VERSION_FOUND) {
-        ESP_ERROR_CHECK(nvs_flash_erase());e=nvs_flash_init();
-    }
-    ESP_ERROR_CHECK(e);
+/* Called from the Rust app_main (components/rfwr_app) after it has silenced logs and initialised NVS. */
+void rfwr_main(void) {
 #if CONFIG_ESPSOUP_CYD_UI
     cyd_ui_init();
 #endif
@@ -323,9 +314,6 @@ static void handle_command(char *line) {
     /* ESPsoup extensions first: the three-argument SPEC lives there, the
      * six/seven-argument SPEC below is the shared spectrum protocol. */
     if(opt_command(line))return;
-#if defined(C5_GAP_PROBE)
-    if(gap_probe_command(line))return;
-#endif
 #endif
     if (spectrum_command(line, frequency_mhz, spectrum_acquire)) return;
     if(!strcmp(line,"RELEASE")){reply("OK\n");return;}

@@ -1,0 +1,10 @@
+[package]
+name = "rfwr-parity"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+description = "Host-only differential tests: the Rust port against the C reference, same inputs, same outputs."
+
+[build-dependencies]
+cc = "1"

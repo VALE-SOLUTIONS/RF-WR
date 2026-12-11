@@ -45,10 +45,11 @@ RF-WR uses Betaflight's four **Custom message** lines as a small block on the ri
 
 **Easiest, no toolchain:** use the hosted flasher (GitHub Pages, once enabled; see [AGENTS.md](AGENTS.md)) or download `rfwr-flasher.html` from the latest [release](../../releases), open it in Chrome or Edge, pick your board, hold **BOOT**, tap **RST**, release **BOOT**, press **Flash**. It works offline and holds both boards' firmware.
 
-**Or build it yourself.** You need [ESP-IDF v6.0.2](https://docs.espressif.com/projects/esp-idf/en/v6.0.2/esp32c5/get-started/) and Rust 1.100.0 with the `riscv32imac-unknown-none-elf` target. For the **NiceMCU C5 Mini**:
+**Or build it yourself.** You need [ESP-IDF v6.0.2](https://docs.espressif.com/projects/esp-idf/en/v6.0.2/esp32c5/get-started/), the Rust nightly pinned in `quad/components/rfwr_app/rust-toolchain.toml` with `rust-src`, and libclang (for `esp-idf-sys` bindings; on Windows install LLVM and point `LIBCLANG_PATH` at its `bin`). Do not set `RUSTUP_TOOLCHAIN`: it overrides the pinned nightly. For the **NiceMCU C5 Mini**:
 
 ```powershell
-$env:RUSTUP_TOOLCHAIN = '1.100.0'
+rustup toolchain install nightly-2026-10-01 -c rust-src -c rustfmt   # once
+$env:LIBCLANG_PATH = 'C:\Program Files\LLVM\bin'          # once per shell, if libclang is not on PATH
 idf.py -C quad -B quad/build-nicemcu -DIDF_TARGET=esp32c5 "-DSDKCONFIG=quad/build-nicemcu/sdkconfig" "-DSDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.defaults.esp32c5;sdkconfig.defaults.cyd-c5;sdkconfig.defaults.quad;sdkconfig.defaults.nicemcu" build
 ```
 
@@ -156,6 +157,18 @@ Open [`tools/analog-osd-simulator.html`](tools/analog-osd-simulator.html) (also 
 | [`dist/RF-WR.html`](dist/RF-WR.html) | Offline browser HUD with an F/A-18-style scope. Download and open it in Chrome; **Connect C5** reads the bench scanner below |
 | [`firmware/`](firmware/) | A small passive Wi-Fi and Remote ID bench scanner for the XIAO ESP32-C5 (`idf.py -C firmware set-target esp32c5 build flash`) |
 | [`tools/bf-msp/`](tools/bf-msp/) | Betaflight MSP helper scripts (OSD placement, UART passthrough) |
+
+### Rust port (in progress)
+
+The firmware is moving to Rust one module at a time, on the same ESP-IDF stack, so every step stays flashable. Espressif's Wi-Fi, BLE and PHY code is closed and stays as their binaries; everything RF-WR owns becomes Rust. Status, order and rules: [`docs/rust-port.md`](docs/rust-port.md).
+
+Each ported module is checked against the C it replaced, on the same seeded inputs:
+
+```sh
+cargo test --release --manifest-path quad/parity/Cargo.toml        # C reference vs Rust port
+cargo test --manifest-path quad/rust-scout/Cargo.toml              # Rust unit tests
+cd quad && python3 -m unittest $(ls tests/test_*.py | sed 's#/#.#;s#\.py$##')   # needs cargo + cc; links the Rust core
+```
 
 ### Developing the browser HUD
 

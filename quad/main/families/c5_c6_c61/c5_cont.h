@@ -56,7 +56,7 @@ static void ring_close(void) {
 }
 
 /* ------------------------------------------------- continuous engine */
-/* Measured (diagnostics/c5_gap_probe.h): neither the CPU nor the GDMA can read
+/* Measured (GDMATEST gap probe, since removed): neither the CPU nor the GDMA can read
  * bank 1 while the dump owns it (GDMATEST: reads return stale words), so true
  * ping-pong is impossible.  But a finished dump re-arms in ~4 us (B2B, 99.9 % duty with no
  * work) and memcpy of a block into the heap costs ~2.6 CPU cycles per word.

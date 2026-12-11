@@ -4,3 +4,6 @@ CONFIG_SCOUT_QUAD=y
 CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
 # GPIO11/12 (XIAO D6/D7) carry MSP to the FC on UART1, so the burst UART0 bridge is off.
 # CONFIG_ESP_SDR_UART_ENABLED is not set
+# Rust std (esp-idf-svc app_main) builds against newlib only: std reads st_mtime etc., picolibc's
+# stat has st_mtim. Picolibc is the IDF v6 default, so pick newlib here.
+CONFIG_LIBC_NEWLIB=y

@@ -169,67 +169,29 @@ static bool ddc_snapshot(unsigned bits, unsigned n_out, unsigned div, unsigned R
     return true;
 }
 
-/* ------------------------------------------------------------- FFT */
-/* In-place radix-2 complex FFT on int32 pairs, Q14 twiddles from sin_tab. */
-static void IRAM_ATTR fft_i32(int32_t *x, unsigned n) {
-    for (unsigned i = 1, j = 0; i < n; i++) {
-        unsigned bit = n >> 1;
-        for (; j & bit; bit >>= 1) j ^= bit;
-        j ^= bit;
-        if (i < j) { int32_t t = x[2 * i]; x[2 * i] = x[2 * j]; x[2 * j] = t; t = x[2 * i + 1]; x[2 * i + 1] = x[2 * j + 1]; x[2 * j + 1] = t; }
-    }
-    for (unsigned len = 2; len <= n; len <<= 1) {
-        unsigned step = 1024 / len;
-        for (unsigned i = 0; i < n; i += len) {
-            for (unsigned k = 0; k < len / 2; k++) {
-                int32_t c = sin_tab[(k * step + 256) & 1023], s = -sin_tab[(k * step) & 1023];
-                int32_t *a = x + 2 * (i + k), *b = x + 2 * (i + k + len / 2);
-                int32_t br = (int32_t)(((int64_t)b[0] * c - (int64_t)b[1] * s) >> 14);
-                int32_t bi = (int32_t)(((int64_t)b[0] * s + (int64_t)b[1] * c) >> 14);
-                b[0] = a[0] - br; b[1] = a[1] - bi; a[0] += br; a[1] += bi;
-            }
-        }
-    }
+/* ------------------------------------------------------- power spectrum */
+/* FFT, averaging and 0.01 dB conversion are Rust (rust-scout/src/spectrum.rs, parity-checked against this
+ * file's former C). The float-built tables stay here so the device keeps the exact newlib values. */
+extern int32_t rust_db100(uint64_t v, const int16_t lt[65]);
+extern void rust_spec_power(const uint32_t *samples, unsigned nfft, unsigned navg, const int16_t sin[1024],
+                            const int16_t lt[65], int32_t *x, uint64_t *acc, int16_t *out);
+static const int16_t *db100_table(void) {
+    static int16_t lt[65]; static bool init;   /* lt[j] = 30103*log2(1 + j/64) */
+    if (!init) { for (int j = 0; j <= 64; j++) lt[j] = (int16_t)lroundf(30103.0f * log2f(1 + j / 64.0f)); init = true; }
+    return lt;
 }
 /* 100*log10(v) for v > 0 using log2 via clz and a 64-entry mantissa table. */
-static int32_t db100_u64(uint64_t v) {
-    if (!v) return -10000;
-    static int16_t lt[65]; static bool init;
-    if (!init) { for (int j = 0; j <= 64; j++) lt[j] = (int16_t)lroundf(30103.0f * log2f(1 + j / 64.0f)); init = true; }
-    int e = 63 - __builtin_clzll(v);
-    unsigned frac = e >= 6 ? (unsigned)((v >> (e - 6)) & 63) : (unsigned)((v << (6 - e)) & 63);
-    return (int32_t)((e * 30103 + lt[frac]) / 100);   /* 100 * 10*log10(2^e * m) = 3010.3*log2 */
-}
+static int32_t db100_u64(uint64_t v) { return rust_db100(v, db100_table()); }
 /* Averaged power spectrum of navg*nfft samples at hardware rate div. Output
  * bins in host orientation (the host negates Q), from -fs/2 to +fs/2, as
  * int16 in 0.01 dB (arbitrary reference, identical for every call). */
 static const char *spec_compute(unsigned div, unsigned nfft, unsigned navg, int16_t *outbins, uint32_t *elapsed) {
     dsp_init_tables();
-    unsigned n = nfft * navg;
-    const char *err = fast_capture(n, div, elapsed);
+    const char *err = fast_capture(nfft * navg, div, elapsed);
     if (err) return err;
     int32_t *x = (int32_t *)(DUMP_BUF + HALF_WORDS);          /* upper half workspace */
     uint64_t *acc = (uint64_t *)(DUMP_BUF + HALF_WORDS + 2 * nfft);
-    for (unsigned j = 0; j < nfft; j++) acc[j] = 0;
-    int64_t si = 0, sq = 0;
-    for (unsigned j = 0; j < n; j++) { uint32_t w = DUMP_BUF[j]; si += ((int32_t)(w << 22)) >> 22; sq += ((int32_t)(w << 12)) >> 22; }
-    int32_t mi = (int32_t)(si * 16 / (int64_t)n), mq = (int32_t)(sq * 16 / (int64_t)n);
-    for (unsigned a = 0; a < navg; a++) {
-        const uint32_t *w = DUMP_BUF + a * nfft;
-        for (unsigned j = 0; j < nfft; j++) {
-            int32_t win = 16384 - sin_tab[(((j * 1024) / nfft) + 256) & 1023];   /* Hann, Q14 (0..32767) */
-            int32_t I = ((((int32_t)(w[j] << 22)) >> 22) * 16 - mi), Q = ((((int32_t)(w[j] << 12)) >> 22) * 16 - mq);
-            x[2 * j] = (I * win) >> 15; x[2 * j + 1] = (Q * win) >> 15;
-        }
-        fft_i32(x, nfft);
-        for (unsigned j = 0; j < nfft; j++) acc[j] += (uint64_t)((int64_t)x[2 * j] * x[2 * j]) + (uint64_t)((int64_t)x[2 * j + 1] * x[2 * j + 1]);
-    }
-    /* device bin k (I+jQ) is host frequency -k: host bin h (0..nfft-1, -fs/2..)
-     * holds device frequency -(h - nfft/2) -> device index (nfft/2 - h) mod nfft */
-    for (unsigned h = 0; h < nfft; h++) {
-        unsigned k = (nfft / 2 + nfft - h) % nfft;
-        outbins[h] = (int16_t)(db100_u64(acc[k] / navg) - 6000);
-    }
+    rust_spec_power(DUMP_BUF, nfft, navg, sin_tab, db100_table(), x, acc, outbins);
     return NULL;
 }
 

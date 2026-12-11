@@ -5,10 +5,13 @@ edition = "2021"
 license = "GPL-3.0-only"
 
 [lib]
-crate-type = ["staticlib"]
+crate-type = ["staticlib", "rlib"]   # staticlib: host C tests; rlib: the firmware app (components/rfwr_app)
+doctest = false   # a doctest build is no_std with unwinding panics, which cannot link
 
 [features]
 device-bench = []
+# Built into the std firmware app: drops no_std and the panic handler (std provides both).
+std = []
 
 [profile.release]
 panic = "abort"
